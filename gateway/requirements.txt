@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+python-dotenv
+pyserial==3.5
+paho-mqtt==2.1.0

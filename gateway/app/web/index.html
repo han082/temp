@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Door · Gateway</title>
+  <link rel="stylesheet" href="/static/style.css?v=4">
+  <script src="/static/app.js?v=5" defer></script>
+</head>
+<body>
+<main>
+  <header class="app-header">
+    <a class="brand" href="#overview">Smart Door <span>Gateway</span></a>
+    <div class="header-actions">
+      <span class="mode">YoloUNO · Serial</span>
+      <button id="logout" class="secondary" type="button">Đăng xuất</button>
+    </div>
+  </header>
+  <nav class="navigation" aria-label="Điều hướng Gateway">
+    <button type="button" data-page="overview" class="active" aria-current="page">Tổng quan</button>
+    <button type="button" data-page="users">Người dùng</button>
+    <button type="button" data-page="ai">FaceID</button>
+    <button type="button" data-page="history">Lịch sử</button>
+    <button type="button" data-page="settings">Cài đặt</button>
+  </nav>
+
+  <section class="page-heading">
+    <h1 id="page-title">Tổng quan cửa</h1>
+    <p id="page-description">Điều khiển cửa và xem tình trạng thiết bị.</p>
+  </section>
+
+  <section data-view="overview">
+    <div class="overview-grid">
+      <div class="overview-summary">
+        <section class="panel door-panel">
+          <div class="section-title"><h2>Điều khiển cửa</h2><span class="mode">YoloUNO</span></div>
+          <dl>
+            <div><dt>Cánh cửa</dt><dd id="door">—</dd></div>
+            <div><dt>Chốt khóa</dt><dd id="lock">—</dd></div>
+          </dl>
+          <p id="control-help" class="notice" role="status">Đang tải trạng thái cửa…</p>
+          <div class="actions">
+            <button id="unlock" class="primary" type="button" disabled>Mở cửa</button>
+            <button id="lock-button" class="secondary" type="button" disabled>Khóa cửa</button>
+          </div>
+          <p id="message" role="status"></p>
+        </section>
+        <section class="panel">
+          <h2>Tình trạng thiết bị</h2>
+          <dl>
+            <div><dt>YoloUNO</dt><dd id="device-link">Chưa kết nối</dd></div>
+            <div><dt>Phiên bản firmware</dt><dd id="firmware-version">—</dd></div>
+            <div><dt>Cảm biến</dt><dd id="sensor-note">Chưa đọc được dữ liệu</dd></div>
+            <div><dt>FaceID</dt><dd id="face-card">—</dd></div>
+            <div><dt>CoreIOT</dt><dd id="cloud-card">—</dd></div>
+          </dl>
+        </section>
+      </div>
+      <div id="overview-camera" class="camera-slot">
+<section id="camera-panel" class="panel face-camera">
+  <div class="face-panel-heading">
+    <div><h2>Webcam</h2><p id="camera-state">Kết nối Gateway để xem hình.</p></div>
+    <button id="show-camera" class="secondary" type="button" aria-pressed="false" disabled>Hiện hình</button>
+  </div>
+  <div class="face-viewport">
+    <img id="camera-frame" alt="Hình từ webcam laptop" hidden>
+    <div class="face-guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="face-camera-footer">
+    <span id="camera-hint">Hình đang ẩn</span><span id="ai-result">—</span>
+  </div>
+</section>
+      </div>
+    </div>
+    <section class="panel">
+      <div class="section-title">
+        <h2>Hoạt động gần đây</h2>
+        <button class="secondary" type="button" data-goto="history">Xem lịch sử</button>
+      </div>
+      <p id="access-stats"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Thời gian</th><th>Sự kiện</th><th>Thao tác</th><th>Kết quả</th><th>Mã lệnh / Phương thức</th></tr></thead>
+          <tbody id="recent-events"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <section data-view="history" hidden>
+    <section class="panel">
+      <div class="section-title">
+        <h2>Nhật ký truy cập</h2>
+        <button id="refresh" class="secondary" type="button" disabled>Làm mới</button>
+      </div>
+      <div class="filters">
+        <label>Tìm sự kiện<input id="event-search" type="search" maxlength="200" placeholder="Loại sự kiện hoặc mã lệnh"></label>
+        <label>Thao tác<select id="event-action"><option value="">Tất cả</option><option value="UNLOCK">Mở khóa</option><option value="LOCK">Khóa</option></select></label>
+        <label>Từ<input id="event-since" type="datetime-local"></label>
+        <label>Đến<input id="event-until" type="datetime-local"></label>
+        <label>Kết quả
+          <select id="event-outcome">
+            <option value="">Tất cả</option>
+            <option value="EXECUTED">Đã gửi lệnh</option>
+            <option value="GRANTED">Được cấp quyền</option>
+            <option value="DENIED">Từ chối</option>
+            <option value="FAILED">Thất bại</option>
+            <option value="UNKNOWN">Chưa xác định</option>
+            <option value="NOT_SENT">Chưa gửi</option>
+          </select>
+        </label>
+      </div>
+      <p id="event-count">Chưa có dữ liệu</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Thời gian</th><th>Sự kiện</th><th>Thao tác</th><th>Kết quả</th><th>Mã lệnh / Phương thức</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table>
+      </div>
+      <div class="pagination" role="group" aria-label="Phân trang lịch sử">
+        <button id="history-prev" class="secondary" type="button" disabled>Trang trước</button>
+        <span id="history-page" aria-live="polite">Trang 1 / 1</span>
+        <button id="history-next" class="secondary" type="button" disabled>Trang sau</button>
+      </div>
+    </section>
+  </section>
+
+<section data-view="users" hidden>
+  <div class="face-layout">
+    <div id="users-camera" class="camera-slot"></div>
+    <section class="panel face-controls">
+      <h2>Đăng ký khuôn mặt</h2>
+      <p>Đứng một mình trong khung, nhìn thẳng rồi xoay mặt nhẹ để lấy đủ 3 mẫu.</p>
+      <form id="enroll-form">
+        <label for="enroll-name">Tên thành viên</label>
+        <input id="enroll-name" placeholder="Ví dụ Nguyễn An" maxlength="63" required>
+        <label class="face-check"><input id="enroll-consent" type="checkbox" required> Thành viên đồng ý lưu dữ liệu nhận diện trên laptop.</label>
+        <div class="face-progress">
+          <div><span>Tiến độ lấy mẫu</span><strong id="sample-count">0 / 3</strong></div>
+          <progress id="sample-progress" max="3" value="0" aria-label="Số mẫu khuôn mặt đã lấy"></progress>
+        </div>
+        <button id="enroll-button" class="primary" disabled>Bắt đầu lấy mẫu</button>
+      </form>
+      <p id="enroll-status" class="face-message" role="status"></p>
+    </section>
+  </div>
+  <section class="panel"><h2>Thành viên</h2><div id="user-list"></div></section>
+</section>
+<section data-view="ai" hidden>
+  <div class="face-layout">
+    <div id="ai-camera" class="camera-slot"></div>
+    <section class="panel face-controls">
+      <h2>Thử nhận diện</h2>
+      <p>Nhìn vào camera rồi kiểm tra khung hình hiện tại.</p>
+      <output id="face-result" class="face-result" aria-live="polite"><strong id="face-result-title">Chưa kiểm tra</strong><span id="face-result-detail">Kết quả sẽ hiện tại đây.</span></output>
+      <button id="face-test" class="primary" disabled>Kiểm tra khuôn mặt</button>
+      <p id="face-message" class="face-message" role="status"></p>
+    </section>
+  </div>
+  <section class="panel">
+    <h2>Thông tin nhận diện</h2>
+    <dl class="detail-grid">
+      <dt>Model</dt><dd id="face-model">—</dd>
+      <dt>Thời gian xử lý</dt><dd id="face-latency">—</dd>
+      <dt>Ngưỡng tương đồng</dt><dd id="face-threshold">—</dd>
+    </dl>
+    <p>FaceID chưa kiểm tra người thật nên ảnh hoặc video có thể đánh lừa hệ thống.</p>
+  </section>
+</section>
+<section data-view="settings" hidden><div class="settings-grid">
+<section class="panel"><h2>Đổi PIN</h2><p>Khi ESP32 xác nhận đã lưu, Gateway cũng chuyển sang PIN mới. Điện thoại cần kết nối lại Wi-Fi của ESP32.</p>
+<form id="pin-form" class="feature-form">
+<label>PIN mới<input id="new-pin" type="password" inputmode="numeric" pattern="[0-9]{8,32}" minlength="8" maxlength="32" autocomplete="new-password" required></label>
+<label>Xác nhận PIN<input id="confirm-pin" type="password" inputmode="numeric" maxlength="32" autocomplete="new-password" required></label>
+<button id="save-pin" class="primary">Đổi PIN</button></form>
+<dl class="detail-grid"><dt>Phiên bản trên ESP32</dt><dd id="pin-version">—</dd></dl><p id="pin-message" role="status"></p></section>
+<section class="panel"><h2>Kết nối hệ thống</h2><dl class="detail-grid"><dt>Thiết bị</dt><dd id="device-id">—</dd><dt>YoloUNO</dt><dd id="board-link">Chưa kết nối</dd><dt>CoreIOT</dt><dd id="cloud-link">—</dd><dt>Đồng bộ lịch sử board</dt><dd id="sync-status">—</dd></dl></section>
+<section class="panel">
+  <h2>Cập nhật firmware</h2>
+  <dl class="detail-grid"><dt>Phiên bản đang chạy</dt><dd id="ota-version">—</dd></dl>
+  <form id="ota-form" class="feature-form">
+    <label>File firmware (.bin)<input id="ota-file" type="file" accept=".bin,application/octet-stream" required></label>
+    <button id="ota-submit" class="primary" type="submit" disabled>Cập nhật</button>
+  </form>
+  <p id="ota-message" role="status"></p>
+</section>
+</div></section>
+
+</main>
+</body>
+</html>

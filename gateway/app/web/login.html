@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng nhập · Smart Door Gateway</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/login.js" defer></script>
+</head>
+<body>
+<main class="login-page">
+  <header class="app-header"><div class="brand">Smart Door <span>Gateway</span></div></header>
+  <section class="panel" aria-labelledby="login-title">
+    <h1 id="login-title">Đăng nhập</h1>
+    <p id="login-help">Nhập mã PIN để vào Gateway.</p>
+    <form id="login-form">
+      <label for="login-pin">Mã PIN</label>
+      <input type="password" id="login-pin" inputmode="numeric" autocomplete="current-password"
+             pattern="[0-9]{8,32}" minlength="8" maxlength="32" required>
+      <div id="setup-confirmation" hidden>
+        <label for="login-confirm">Xác nhận mã PIN</label>
+        <input type="password" id="login-confirm" inputmode="numeric" autocomplete="new-password"
+               pattern="[0-9]{8,32}" minlength="8" maxlength="32" disabled>
+      </div>
+      <button class="primary" id="login-button" type="submit" disabled>Đăng nhập</button>
+    </form>
+    <p id="login-message" class="face-message" role="status" aria-live="polite"></p>
+  </section>
+</main>
+</body>
+</html>

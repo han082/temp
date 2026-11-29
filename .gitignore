@@ -1,0 +1,21 @@
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pio/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+data/
+models/
+logs/
+
+# Firmware credentials, generated TLS identity and embedded assets.
+secrets.h
+.local/
+generated_web.h
