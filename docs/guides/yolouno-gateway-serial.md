@@ -8,7 +8,7 @@ Giao thức phiên bản 1. Đã có nhận lệnh, phản hồi, trạng thái,
 |---|---|
 | `main.cpp` | Khởi tạo driver, bảo mật, nhật ký rồi tạo toàn bộ task |
 | `gateway_serial.cpp/.h` | Task duy nhất đọc USB Serial; giao thức, heartbeat, trạng thái, gửi sự kiện và nhận ACK |
-| `lich_su.cpp/.h` | Lưu vòng 32 bản ghi vào NVS; khôi phục khi boot; giữ bản ghi chưa ACK |
+| `lich_su.cpp/.h` | Lưu 32 bản ghi mới nhất trong NVS, khôi phục khi boot và theo dõi dải bị ghi đè trước ACK |
 | `global.cpp/.h` | Kiểu dữ liệu chung, hộp thư lệnh/kết quả, bản sao trạng thái và 5 dòng lịch sử cho web |
 | `control_door.cpp` | Kiểm tra cửa, ghi ý định mở, gọi servo, ghi kết quả và xử lý ba chu trình cửa |
 | `security.cpp/.h` | Lưu khóa Wi-Fi suy ra từ PIN, phiên bản PIN; không lưu PIN thuần |
@@ -24,7 +24,7 @@ Không có task mới cho lưu trữ. NVS dùng mutex FreeRTOS; không ghi flash
 3. `{"type":"hello"}` lấy phiên bản giao thức, session và `last_command_seq`. `{"type":"get_status"}` lấy trạng thái ngay.
 4. Khi online, board gửi status mỗi giây và sau heartbeat/kết quả lệnh/ACK.
 
-Chưa nhận heartbeat → WAITING; heartbeat trong 10 giây → ONLINE; quá 10 giây → OFFLINE. USB có nguồn không đồng nghĩa Gateway đang chạy. Lệnh Gateway chỉ được nhận khi ONLINE. Điều khiển local vẫn độc lập, trong giới hạn dung lượng nhật ký.
+Chưa nhận heartbeat → WAITING; heartbeat trong 10 giây → ONLINE; quá 10 giây → OFFLINE. USB có nguồn không đồng nghĩa Gateway đang chạy. Lệnh Gateway chỉ được nhận khi ONLINE. Điều khiển qua web local vẫn hoạt động khi Gateway OFFLINE và nhật ký đầy.
 
 Session đổi khi boot hoặc khi heartbeat quay lại sau khi đã OFFLINE. Số thứ tự lệnh vẫn tăng trong cả lần chạy của board, kể cả khi session đổi. Sau reconnect, lấy session mới và last_command_seq rồi gửi yêu cầu mới. Không tự gửi lại lệnh mở tồn từ trước. Chỉ retry nguyên yêu cầu khi cần lấy kết quả và phiên vẫn hợp lệ.
 
@@ -46,7 +46,7 @@ method mặc định GATEWAY; chấp nhận GATEWAY/COREIOT/FACEID. FACEID cần
 
 EXECUTED nghĩa là driver đã nhận lệnh servo, chưa có cảm biến xác nhận chốt cơ khí. ALREADY_IN_STATE không quay lại servo, không ghi lịch sử mới, không đặt lại timer 60 giây. API web trả REQUESTED/202 chỉ là tiếp nhận yêu cầu; quan sát trạng thái chốt để xác nhận.
 
-Mã từ chối chính: DOOR_NOT_CLOSED, SENSOR_ERROR, STARTING, DEVICE_ERROR, CONFLICT, EXPIRED, STORAGE_ERROR, HISTORY_FULL. EXPIRED là lệnh nằm trong hộp thư từ 2 giây mà chưa được controller xử lý.
+Mã từ chối chính: DOOR_NOT_CLOSED, SENSOR_ERROR, STARTING, DEVICE_ERROR, CONFLICT, EXPIRED, STORAGE_ERROR. EXPIRED là lệnh nằm trong hộp thư từ 2 giây mà chưa được controller xử lý.
 
 Mã giao thức: SESSION_REQUIRED, GATEWAY_OFFLINE, INVALID_SEQ, STALE_SEQ, INVALID_JSON, INVALID_COMMAND, INVALID_METHOD, INVALID_ACTOR, INVALID_FRAME, FRAME_TOO_LONG_OR_TIMEOUT, ID_CONFLICT. BUSY là đang xử lý lệnh khác; PENDING là cùng yêu cầu vẫn đang xử lý, tiếp tục đợi kết quả cuối.
 
@@ -78,7 +78,7 @@ Khi ONLINE, board gửi sự kiện cũ nhất chưa ACK:
 {"type":"access_event","device_id":"...","session":"...","event_id":"...","action":"CLOSE","timestamp_ms":null,"uptime_ms":12000,"method":"PIN","actor":"unknow","outcome":"EXECUTED"}
 ```
 
-`action` là `OPEN` cho lượt mở và `CLOSE` cho lượt khóa. `method` phân biệt khóa từ web YoloUNO (`PIN`), Gateway (`GATEWAY`), tự khóa khi cửa khép (`AUTO_CLOSED`) và tự khóa khi hết 60 giây chờ người dùng kéo cửa (`AUTO_TIMEOUT`). Gateway đọc bản tin cũ thiếu `action` như `OPEN`. Nhật ký lượt cửa bắt đầu sau khi firmware đặt chốt về vị trí khởi tạo. Bấm lại khi chốt đã ở trạng thái yêu cầu không tạo thêm sự kiện.
+`action` là `OPEN` cho lượt mở và `CLOSE` cho lượt khóa. `method` phân biệt khóa từ web YoloUNO (`PIN`), Gateway (`GATEWAY`), tự khóa khi cửa khép (`AUTO_CLOSED`) và tự khóa khi hết 60 giây chờ người dùng kéo cửa (`AUTO_TIMEOUT`). Gateway đọc bản tin cũ thiếu `action` như `OPEN` và chấp nhận phương thức cũ `AUTO_OPEN` cho các bản ghi mở còn chờ đồng bộ. Nhật ký lượt cửa bắt đầu sau khi firmware đặt chốt về vị trí khởi tạo. Bấm lại khi chốt đã ở trạng thái yêu cầu không tạo thêm sự kiện.
 
 Gateway ghi vào database với event_id duy nhất và **commit trước**, rồi mới trả:
 
@@ -88,11 +88,15 @@ Gateway ghi vào database với event_id duy nhất và **commit trước**, r�
 
 Board chỉ nhận ACK đúng bản ghi đang gửi và theo thứ tự. ACK được lưu NVS thành công mới chuyển sang bản ghi kế tiếp, trả event_ack_result/ACKED. ACK sai hoặc trễ sau khi đã hoàn tất trả NOT_IN_FLIGHT; không được dùng nó để xóa bản ghi khác. Ghi ACK thất bại trả STORAGE_ERROR, vẫn giữ bản ghi để thử lại. Mất ACK → board gửi lại cùng ID sau khoảng 2 giây. Gateway phải chống trùng bằng ID, kể cả sau khi Gateway/board reboot.
 
-Giới hạn 32 sự kiện chưa đồng bộ, gồm cả UNKNOWN/FAILED. Board chỉ bắt đầu lượt mở mới khi còn chỗ cho cả lượt mở và lần khóa kế tiếp. Vì vậy `storage.full` có thể bật từ 31 sự kiện chờ ACK. Nếu flash lỗi hoặc hết chỗ, board vẫn cho khóa khi cửa đã khép. Lần khóa có thể thiếu bản ghi nếu flash lỗi. ACK giải phóng dung lượng, còn dữ liệu trên NVS được giữ trong vòng lưu trữ đến lúc cần tái sử dụng chỗ. Web YoloUNO dùng tối đa 5 lượt mở thành công gần nhất còn lưu.
+Board giữ 32 sự kiện gần nhất, gồm cả UNKNOWN/FAILED. Khi vòng lưu trữ đầy, sự kiện mới ghi đè vị trí cũ nhất; cửa vẫn hoạt động khi Gateway vắng hoặc chưa ACK. Nếu flash lỗi, lần mở mới vẫn bị từ chối và board vẫn cho khóa khi cửa đã khép. Web YoloUNO dùng tối đa 5 lượt mở thành công gần nhất còn lưu.
+
+Nếu đã ghi đè bản chưa ACK, board gửi `event_gap` với `first_event_id` và `last_event_id` (tính cả hai đầu) trước khi gửi các sự kiện còn giữ. Gateway đối chiếu dải ID với SQLite, lưu dải đã ghi đè rồi mới trả `event_gap_ack` với hai ID đó. Board lưu con trỏ khi nhận ACK khớp. Gateway tính số thực sự thiếu từ các ID vắng mặt trong SQLite, vì ACK có thể mất sau khi Gateway đã lưu sự kiện. Gói báo thiếu lặp lại được lưu một lần cho mỗi dải, kể cả khi dải mở rộng sau khi board khởi động lại.
+
+Khi nâng cấp, chạy Gateway mới trước khi nạp firmware mới để Gateway nhận được bản tin `event_gap`. Firmware cũ có thể không đọc được vòng đã ghi đè các bản chưa ACK.
 
 Chưa có giờ đúng thì timestamp_ms=null. Uptime là thời gian trong lần boot xảy ra sự kiện, không phải giờ thực và không được cộng vào giờ của phiên gửi bù. Đồng bộ giờ sau đó không tự sửa giờ các sự kiện cũ.
 
-status và API web có storage: ready/error/full/pending/capacity. status còn có trạng thái cửa/chốt, cảm biến, cảnh báo cửa mở lâu, RAM, uptime, AP, pin_version và last_command_seq. Không gửi khóa Wi-Fi/PIN. Các dòng Serial không phải JSON là log chẩn đoán; Gateway cần bỏ qua.
+Status và API web có `storage.ready/error/full/pending/capacity/dropped_pending`. `pending` là số sự kiện còn giữ đang chờ ACK. `dropped_pending` là số sự kiện đã ghi đè trong dải chưa được Gateway xác nhận. `device.history_missing` trên API Gateway là số sự kiện thực sự thiếu mà Gateway đã xác định. Status còn có trạng thái cửa/chốt, cảm biến, cảnh báo cửa mở lâu, RAM, uptime, AP, pin_version và last_command_seq. Không gửi khóa Wi-Fi/PIN. Các dòng Serial không phải JSON là log chẩn đoán; Gateway cần bỏ qua.
 
 ## Test một lượt khi có mạch
 
@@ -101,7 +105,7 @@ Nạp bằng PlatformIO, đóng Serial Monitor rồi chạy Gateway bằng `.\sc
 | Bài thử | Kết quả cần thấy |
 |---|---|
 | PIN lần đầu, reboot | AP giữ PIN; dashboard vào trực tiếp |
-| Chỉ cấp nguồn, không chạy Gateway | Web mở/khóa được khi nhật ký chưa đầy |
+| Chỉ cấp nguồn, không chạy Gateway | Web mở/khóa bằng PIN hoạt động cả khi nhật ký đầy |
 | Ba chu trình cửa như trước | Khóa theo cảm biến, không khóa khi cửa còn mở |
 | Mở cửa từ Gateway hoặc dùng FaceID | Servo mở, metadata đúng; mở khi đang mở không thêm lịch sử/timer |
 | Thử khóa khi mục tiêu ở 10–30 cm | Nút khóa bị vô hiệu và servo giữ nguyên |
@@ -113,6 +117,6 @@ Nạp bằng PlatformIO, đóng Serial Monitor rồi chạy Gateway bằng `.\sc
 | Đổi PIN trong Cài đặt Gateway | AP đổi mật khẩu, điện thoại cần kết nối lại; không log PIN |
 | Mất Echo, mục tiêu khép chưa đủ 1 giây | Không khóa/mở theo dữ liệu lỗi; hiển thị lỗi |
 | Mất điện sát lúc mở | Bản ghi còn; nếu chưa chốt kết quả thì UNKNOWN |
-| Còn một chỗ trong 32 bản chờ ACK | Dành chỗ cho lần khóa sau lượt mở hiện tại. Đồng bộ để có chỗ cho lượt mở mới |
+| Tắt Gateway, thực hiện 20 lượt mở–khóa rồi reboot | Cửa vẫn mở/khóa được. Khi bật lại Gateway, gửi bù 32 sự kiện mới nhất và báo phần thực sự thiếu. Mất ACK hoặc gửi lại dải không làm tăng số thiếu sai hay tạo bản ghi trùng |
 
 Thử lỗi flash, cắt điện và đầy nhật ký trên mô hình thử, không dùng như khóa cửa đang phục vụ thực tế. Cần quan sát độ trễ NVS, servo/radio/nguồn, captive portal trên điện thoại và stack FreeRTOS. Phần cứng không có cảm biến chốt riêng hoặc còi đã được khai báo: cảnh báo hiện là trạng thái trên web/Gateway.

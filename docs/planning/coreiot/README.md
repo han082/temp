@@ -29,6 +29,7 @@ Tham khảo [kết nối CoreIOT](https://coreiot.io/docs/ket-noi-va-gui-du-lieu
 2. Thêm opened, failed, unconfirmed và time series cho event_id, event_type, event_result, event_action, event_method. opened đếm lượt mở chốt được driver thực thi. event_time_known=false nghĩa là giờ thực của sự kiện chưa được đồng bộ.
 3. Thêm bảng alarm. Làm theo [CoreIOT Dashboard](https://coreiot.io/docs/tong-quan-ve-dashboard/).
 4. Thêm [Toggle button có sẵn của CoreIOT](dashboards/README.md) và chọn cùng thiết bị với thẻ Chốt cửa.
+5. Thêm **Value Card** cho **Phiên bản firmware**. Chọn thiết bị `Smart_Door_Device` và khóa telemetry `current_fw_version`.
 
 Gateway gửi `door_action` khoảng 5 giây một lần. Cánh cửa đã khép và chốt đã khóa cho phép nút **Mở cửa** (`UNLOCK`). Cánh cửa đã khép và chốt đã mở cho phép nút **Khóa cửa** (`LOCK`). Nút bị vô hiệu khi nhận `DISABLED` hoặc chưa có giá trị hợp lệ. Gateway kiểm tra lại trạng thái Serial trước khi chuyển lệnh xuống YoloUNO.
 
@@ -67,16 +68,15 @@ Các widget Latest values giữ bản tin cuối. Gateway gửi bản tin offlin
      msg: {
        gateway_online: false,
        device_online: false,
-       door_state: 'UNKNOWN',
-       lock_state: 'UNKNOWN',
-       door_action: 'DISABLED'
+       door_action: 'DISABLED',
+       closed_confirmed: false
      },
      metadata: metadata,
      msgType: 'POST_TELEMETRY_REQUEST'
    };
    ```
 
-4. Chạy Gateway cho đến khi bốn thẻ cập nhật. Tắt Gateway hoặc ngắt mạng rồi kiểm tra hai thẻ kết nối hiển thị **Không kết nối**, trạng thái cửa và chốt là **Chưa xác định**, nút điều khiển bị vô hiệu.
+4. Chạy Gateway cho đến khi dashboard nhận trạng thái mới. Tắt Gateway hoặc ngắt mạng rồi kiểm tra hai thẻ kết nối hiển thị **Chưa kết nối** và nút điều khiển bị vô hiệu. Rule Chain cập nhật các khóa kết nối, điều khiển và xác nhận cửa khép.
 
 ## Kiểm tra nghiệm thu
 
@@ -84,4 +84,4 @@ Các widget Latest values giữ bản tin cuối. Gateway gửi bản tin offlin
 - Tắt mạng, mở local, bật lại và kiểm tra event ID gửi bù.
 - RPC mới có kết quả. Lệnh quá hạn bị từ chối.
 - Mở lâu hoặc ngắt USB và kiểm tra alarm cùng thông báo thực tế.
-- Với CHILD, xác minh connect, telemetry và hai chiều RPC của thiết bị con. Phần rubric xem [T15](../../requirements/t15-verification.md); code hỗ trợ Gateway MQTT không tự chứng minh đạt T15.
+- Cấu hình demo dùng Device API với `SMART_DOOR_COREIOT_CHILD` để trống. Xem [bảng rubric](../../requirements/rubric-evidence.md) để đối chiếu tổ hợp tính điểm hiện tại.

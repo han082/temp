@@ -5,7 +5,7 @@
   <header><strong>Smart Door</strong><span id="connection" class="badge" role="status">Đang kết nối…</span></header>
   <section class="card" id="door-screen">
     <h1>Điều khiển cửa</h1>
-    <dl><div><dt>Cánh cửa</dt><dd id="door-status">Chưa xác định</dd></div><div><dt>Chốt khóa</dt><dd id="lock-status">Chưa xác định</dd></div></dl>
+    <dl><div><dt>Cánh cửa</dt><dd id="door-status">—</dd></div><div><dt>Chốt khóa</dt><dd id="lock-status">Chưa xác định</dd></div></dl>
     <div id="door-notice" class="notice" role="status" aria-live="polite">Đang đọc trạng thái từ cửa.</div>
     <div class="actions"><button id="unlock" class="primary" type="button">Mở cửa</button><button id="lock" class="secondary" type="button">Khóa cửa</button></div>
     <p id="command-message" class="help" role="status" aria-live="polite"></p>
@@ -31,7 +31,7 @@
   <section class="card history-card">
     <h2>Lịch sử mở cửa</h2>
     <div class="table-wrap"><table><thead><tr><th>Thời gian mở</th><th>Phương thức</th><th>Đối tượng</th></tr></thead><tbody id="access-history"><tr><td colspan="3">Chưa có lịch sử.</td></tr></tbody></table></div>
-    <p id="history-help" class="help" hidden></p>
+    <p id="history-help" class="help" role="status" hidden></p>
   </section>
   <footer>Smart Door · Wi-Fi riêng của ESP32</footer>
 </main></body></html>

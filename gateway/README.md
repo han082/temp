@@ -37,6 +37,12 @@ Khi để trống COM, Gateway tìm cổng USB Serial của ESP32-S3 theo mã US
 
 Chỉ cho điều khiển khi có hello giao thức 1, heartbeat_ack còn mới và status cùng phiên còn mới. Gateway không giữ lệnh mở chờ board kết nối lại. Heartbeat gửi mỗi 3 giây. Status quá 5 giây hoặc heartbeat quá 10 giây bị coi offline. Thời gian chờ kết quả lệnh mặc định 5 giây. Lệnh chưa gửi mà hết hạn thì bỏ.
 
+## Khi mất kết nối CoreIOT
+
+Giữ cửa sổ `start.cmd` mở và giữ laptop có Internet trong lúc demo. Gateway dùng USB để đọc YoloUNO và dùng Internet để kết nối CoreIOT. Nếu laptop chỉ có một đường Wi-Fi, dùng điện thoại kết nối AP `SmartDoor-…` để mở web trên board và giữ laptop ở mạng có Internet.
+
+Nếu thẻ **YoloUNO** vẫn báo đã kết nối nhưng thẻ **CoreIOT** báo mất kết nối, xem các dòng MQTT trong cửa sổ Gateway hoặc tệp `gateway/data/coreiot.log`. Tệp lưu thời điểm kết nối, thời lượng của phiên bị ngắt và lỗi socket nếu thư viện MQTT báo lỗi. Gateway tự kết nối lại và gửi bù các sự kiện còn trong SQLite.
+
 ## Các file
 
 | File | Vai trò |
@@ -63,6 +69,14 @@ Sự kiện chưa đồng bộ giờ có timestamp=null, không dùng giờ nh�
 Kết nối chế độ serial, đăng nhập bằng PIN rồi mở Cài đặt. Xác nhận PIN Wi-Fi mới hai lần. Gateway sinh ID và lưu kết quả tạm UNKNOWN trước khi gửi. ACK PIN_SAVED hợp lệ mới xác nhận đã lưu. Khi ESP32 xác nhận đã lưu, Gateway cũng đổi PIN đăng nhập và kết thúc các phiên cũ. SQLite chỉ lưu mã kiểm tra và thông tin kết quả.
 
 Nếu mất ACK, Gateway tiếp tục dùng PIN đăng nhập cũ và dashboard hiển thị kết quả chưa xác định. Phiên bản tăng có thể do thao tác khác. Để đối chiếu, thử kết nối AP với PIN mới. Điện thoại cần kết nối lại sau khi đổi thành công.
+
+Nếu quên PIN, giữ YoloUNO cắm USB và tắt Gateway cùng Serial Monitor để nhả cổng COM. Chạy từ thư mục gốc:
+
+```powershell
+.\scripts\reset-pin.cmd
+```
+
+Nhập PIN mới hai lần trong terminal. Lệnh chỉ cập nhật PIN đăng nhập Gateway sau khi YoloUNO xác nhận đã đổi PIN Wi-Fi. Lịch sử và hồ sơ FaceID được giữ lại. Sau khi thành công, chạy lại `.\scripts\start.cmd` và kết nối Wi-Fi YoloUNO bằng PIN mới.
 
 ## Webcam và FaceID
 

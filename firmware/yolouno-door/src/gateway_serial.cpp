@@ -24,8 +24,8 @@ static bool dang_cho = false;
 static lenh_gateway lenh_dang_cho{};
 static char phien[33]{};
 static uint32_t so_lenh_cuoi = 0;
-static char su_kien_dang_gui[64]{};
-static uint64_t so_su_kien_dang_gui = 0;
+static char su_kien_dang_gui[64]{}, cuoi_khoang_dang_gui[64]{};
+static uint64_t so_su_kien_dang_gui = 0, so_cuoi_khoang_dang_gui = 0;
 static unsigned long gui_su_kien_luc = 0, gui_trang_thai_luc = 0;
 static bool gui_trang_thai_ngay = true;
 static bool co_pin_result = false, pin_ok = false;
@@ -73,6 +73,7 @@ static void gui_trang_thai() {
   auto cam_bien = lay_du_lieu_sieu_am();
   auto luu_tru = LichSu::trang_thai();
   cJSON_AddStringToObject(d, "door_state", ten_trang_thai_cua(cua.trang_thai));
+  cJSON_AddStringToObject(d, "door_position", ten_vi_tri_cua(cam_bien.vi_tri_gan_nhat));
   cJSON_AddStringToObject(d, "lock_state",
                           cua.chot == servo_close  ? "LOCKED"
                           : cua.chot == servo_open ? "UNLOCKED"
@@ -101,7 +102,26 @@ static void gui_trang_thai() {
   cJSON_AddBoolToObject(st, "full", luu_tru.day);
   cJSON_AddNumberToObject(st, "pending", luu_tru.cho_dong_bo);
   cJSON_AddNumberToObject(st, "capacity", luu_tru.suc_chua);
+  cJSON_AddNumberToObject(st, "dropped_pending", double(luu_tru.so_bi_ghi_de));
   gui_json(d);
+}
+static bool gui_khoang_bi_ghi_de() {
+  uint64_t dau = so_su_kien_dang_gui, cuoi = so_cuoi_khoang_dang_gui;
+  // Gui lai cung khoang toi khi nhan duoc ACK, du vong da ghi de them.
+  if (!cuoi && !LichSu::khoang_bi_ghi_de(dau, cuoi))
+    return false;
+  auto d = ban_tin("event_gap");
+  if (!d)
+    return true;
+  so_su_kien_dang_gui = dau;
+  so_cuoi_khoang_dang_gui = cuoi;
+  tao_ma_su_kien(dau, su_kien_dang_gui);
+  tao_ma_su_kien(cuoi, cuoi_khoang_dang_gui);
+  cJSON_AddStringToObject(d, "first_event_id", su_kien_dang_gui);
+  cJSON_AddStringToObject(d, "last_event_id", cuoi_khoang_dang_gui);
+  gui_json(d);
+  gui_su_kien_luc = millis();
+  return true;
 }
 static void dong_bo_gateway() {
   if (!lay_trang_thai_gateway().online)
@@ -112,6 +132,8 @@ static void dong_bo_gateway() {
     gui_trang_thai_ngay = false;
   }
   if (su_kien_dang_gui[0] && millis() - gui_su_kien_luc < 2000)
+    return;
+  if (gui_khoang_bi_ghi_de())
     return;
   su_kien_cua event{};
   if (!LichSu::su_kien_cho_gui(event))
@@ -252,18 +274,34 @@ static void xu_ly_ban_tin(cJSON *d) {
   if (type && !strcmp(type, "event_ack")) {
     const char *id = chuoi(d, "event_id");
     bool dung = lay_trang_thai_gateway().online && id && su_kien_dang_gui[0] &&
-                !strcmp(id, su_kien_dang_gui);
+                !so_cuoi_khoang_dang_gui && !strcmp(id, su_kien_dang_gui);
     bool ok = dung && LichSu::xac_nhan(so_su_kien_dang_gui);
     auto ack = ban_tin("event_ack_result");
     if (ack) {
       cJSON_AddStringToObject(ack, "event_id", id ? id : "");
       cJSON_AddBoolToObject(ack, "ok", ok);
-      cJSON_AddStringToObject(ack, "code", ok ? "ACKED" : dung ? "STORAGE_ERROR" : "NOT_IN_FLIGHT");
+      const bool loi_luu = dung && !ok && LichSu::trang_thai().loi;
+      cJSON_AddStringToObject(ack, "code", ok ? "ACKED" : loi_luu ? "STORAGE_ERROR" : "NOT_IN_FLIGHT");
       gui_json(ack);
     }
     if (ok) {
       su_kien_dang_gui[0] = 0;
       so_su_kien_dang_gui = 0;
+      gui_trang_thai_ngay = true;
+    }
+    cJSON_Delete(d);
+    return;
+  }
+  if (type && !strcmp(type, "event_gap_ack")) {
+    const char *dau = chuoi(d, "first_event_id");
+    const char *cuoi = chuoi(d, "last_event_id");
+    if (lay_trang_thai_gateway().online && so_cuoi_khoang_dang_gui && dau && cuoi &&
+        !strcmp(dau, su_kien_dang_gui) && !strcmp(cuoi, cuoi_khoang_dang_gui) &&
+        LichSu::xac_nhan_khoang_bi_ghi_de(so_su_kien_dang_gui, so_cuoi_khoang_dang_gui)) {
+      su_kien_dang_gui[0] = 0;
+      cuoi_khoang_dang_gui[0] = 0;
+      so_su_kien_dang_gui = 0;
+      so_cuoi_khoang_dang_gui = 0;
       gui_trang_thai_ngay = true;
     }
     cJSON_Delete(d);

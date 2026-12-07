@@ -36,7 +36,7 @@ Không còn cấu hình Wi-Fi nhà hoặc secrets.h trong firmware chính. GPIO/
 - `scripts/`: lệnh cài đặt, chạy Gateway và tải model FaceID.
 - `docs/design/`: kiến trúc và FreeRTOS.
 - `docs/guides/`: đấu nối, kiểm thử.
-- `docs/requirements/`: một spec chính và rubric/T15.
+- `docs/requirements/`: bảng đối chiếu rubric và ghi chú khảo sát T15.
 - `docs/references/`: PDF/DOCX đề gốc.
 - `docs/planning/`: việc chưa triển khai, bao gồm CoreIOT.
 - `docs/evidence/`, `docs/report/`: minh chứng và báo cáo.

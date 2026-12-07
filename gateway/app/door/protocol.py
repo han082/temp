@@ -47,19 +47,40 @@ def identity(message):
     return device, session
 
 
+def event_id_parts(device, event_id):
+    if not isinstance(event_id, str):
+        raise ValueError("Invalid event ID")
+    match = re.fullmatch(re.escape(device) + r"-([0-9A-Fa-f]{16})-([1-9][0-9]{0,19})", event_id)
+    if not match:
+        raise ValueError("Invalid event ID")
+    journal, digits = match.groups()
+    sequence = int(digits)
+    if sequence > 2**64 - 1:
+        raise ValueError("Invalid event sequence")
+    return journal, sequence
+
+
+def board_event_gap(message):
+    device, _ = identity(message)
+    journal, first = event_id_parts(device, message.get("first_event_id"))
+    last_journal, last = event_id_parts(device, message.get("last_event_id"))
+    if journal != last_journal or first > last:
+        raise ValueError("Invalid event gap")
+    return journal, first, last
+
+
 def board_event(message):
     device, _ = identity(message)
     event_id = message.get("event_id")
-    if not isinstance(event_id, str) or not re.fullmatch(re.escape(device) + r"-[0-9A-Fa-f]{16}-[1-9][0-9]{0,19}", event_id):
-        raise ValueError("Invalid event ID")
-    if int(event_id.rsplit("-", 1)[1]) > 2**64 - 1:
-        raise ValueError("Invalid event sequence")
+    event_id_parts(device, event_id)
     action = message.get("action", "OPEN")
     if action not in ("OPEN", "CLOSE"):
         raise ValueError("Invalid event action")
     method, outcome, actor = message.get("method"), message.get("outcome"), message.get("actor")
     methods = {"GATEWAY", "COREIOT", "FACEID", "PIN", "TEST_USB"}
-    if action == "CLOSE":
+    if action == "OPEN":
+        methods.add("AUTO_OPEN")  # Pending events from older firmware can survive an update.
+    else:
         methods.update({"AUTO_CLOSED", "AUTO_TIMEOUT"})
     if method not in methods or outcome not in {"EXECUTED", "FAILED", "UNKNOWN"}:
         raise ValueError("Invalid event metadata")

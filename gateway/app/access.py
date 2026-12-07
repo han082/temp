@@ -20,15 +20,17 @@ class Access:
         return self._command(command_id, "LOCK", source, deadline, "unknow")
 
     def _command(self, command_id, action, source, deadline, actor):
+        result = {"command_id": command_id, "action": action, "mode": "serial"}
         if not utc_now() < deadline:
-            return {"command_result": "NOT_SENT", "code": "EXPIRED"}
-        try:
-            result = self.door.execute(command_id, action, expires_at=deadline,
-                                       method=source, actor=actor)
-        except (DoorUnavailable, DoorBusy):
-            return {"command_result": "NOT_SENT", "code": "DEVICE_UNAVAILABLE"}
-        except sqlite3.Error:
-            return {"command_result": "UNKNOWN", "code": "DATABASE_ERROR"}
+            result.update(command_result="NOT_SENT", code="EXPIRED")
+        else:
+            try:
+                result = self.door.execute(command_id, action, expires_at=deadline,
+                                           method=source, actor=actor)
+            except (DoorUnavailable, DoorBusy):
+                result.update(command_result="NOT_SENT", code="DEVICE_UNAVAILABLE")
+            except sqlite3.Error:
+                result.update(command_result="UNKNOWN", code="DATABASE_ERROR")
         try:
             self.store.record("COMMAND_RESULT", {**result, "method": source, "actor": actor})
         except sqlite3.Error:

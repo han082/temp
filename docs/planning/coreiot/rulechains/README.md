@@ -4,10 +4,10 @@ YoloUNO báo cửa mở lâu sau **60 giây kể từ khi phát hiện cánh c�
 
 ## T12 — Cảnh báo cửa mở lâu
 
-Trước khi chỉnh Rule Chain, chạy Gateway, cắm YoloUNO và vào **Devices → Smart_Door_Device → Latest telemetry**. Khi cánh cửa đã khép, kiểm tra `device_online=true`, `door_state=CLOSED` và `door_held_open=false`.
+Trước khi chỉnh Rule Chain, chạy Gateway, cắm YoloUNO và vào **Devices → Smart_Door_Device → Latest telemetry**. Khi cảm biến xác nhận cửa đã khép, kiểm tra `device_online=true`, `door_held_open=false`, `closed_confirmed=true` và `sensor_error=false`.
 
 1. Mở **Rule Chains → Root Rule Chain**. Thêm node **Switch** trong nhóm **Filter**, đặt tên **Kiểm tra cửa mở lâu** và chọn **JavaScript**.
-2. Dán đoạn dưới vào phần thân hàm. Tên `Smart_Door_Device` là thiết bị CoreIOT đang dùng trên dashboard.
+2. Dán đoạn dưới vào phần thân hàm. Tên `Smart_Door_Device` là thiết bị CoreIOT đang dùng trên dashboard. Với Rule Chain đã có, cập nhật phần script lọc cửa mở lâu trong node đang dùng.
 
    ```js
    if (metadata.deviceName !== 'Smart_Door_Device' || msg.device_online !== true) {
@@ -16,7 +16,7 @@ Trước khi chỉnh Rule Chain, chạy Gateway, cắm YoloUNO và vào **Device
    if (msg.door_held_open === true) {
      return ['MoLau'];
    }
-   if (msg.door_held_open === false && msg.door_state === 'CLOSED') {
+   if (msg.door_held_open === false && msg.closed_confirmed === true && msg.sensor_error === false) {
      return ['DaKhep'];
    }
    return [];
@@ -59,6 +59,7 @@ Rule Chain có thể lọc theo `msg.event_type === 'PIN_LOCKOUT'`. Sự kiện 
 | Mở chốt, kéo cánh cửa ra và giữ mở hơn 60 giây | `door_held_open=true` xuất hiện trong **Latest telemetry**. `DOOR_HELD_OPEN` chuyển sang **Active** trong **Alarms Table**. |
 | Giữ cửa mở thêm vài lần gửi trạng thái | Alarm hiện tại được cập nhật. Rule T13 gửi thông báo lúc alarm được tạo. Tài khoản demo thấy thông báo trong **Inbox** hoặc biểu tượng chuông. |
 | Khép cửa | Sau khi mạch xác nhận cửa đã khép và gửi trạng thái mới, alarm chuyển sang **Cleared**. |
+| Cảm biến lỗi sau khi alarm đã bật | Dashboard có thể giữ vị trí cửa cuối cùng. Alarm vẫn **Active** cho đến khi mạch xác nhận cửa đã khép. |
 | Mở chốt rồi để cánh cửa khép | YoloUNO có thể tự khóa sau thời gian chờ kéo cửa. T12 không tạo alarm cửa mở lâu trong trường hợp này. |
 
 Lưu ảnh Rule Chain và cảnh báo **Active → Cleared** cho T12, cùng ảnh thông báo trong **Inbox** cho T13.
@@ -79,6 +80,6 @@ return metadata.deviceName === "Smart_Door_Device" &&
        msg.fw_install_completed === true;
 ```
 
-Khởi động lại Gateway để nạp code mới. Gán một gói OTA có phiên bản khác phiên bản đang chạy, rồi xem `fw_install_completed` trong **Latest telemetry** và mở chuông thông báo sau khi board khởi động lại. Chỉ đường **True** gửi thông báo nên các gói lỗi hoặc lần kết nối lại không tự phát thông báo từ trạng thái `UPDATED` cũ.
+Khởi động lại Gateway để nạp code mới. Gán gói OTA mới hơn phiên bản đang chạy, rồi xem `fw_install_completed` trong **Latest telemetry** và mở chuông thông báo sau khi board khởi động lại. Quy tắc gửi thông báo khi nhận bản tin `UPDATED` có `fw_install_completed=true` của lần cài đó.
 
 [Node Send notification](https://thingsboard.io/docs/reference/rule-engine/nodes/external/send-notification/) · [Biến mẫu thông báo](https://thingsboard.io/docs/reference/notification-system/template-parameters/)

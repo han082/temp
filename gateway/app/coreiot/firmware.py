@@ -19,6 +19,8 @@ FW_RESPONSE = "v2/fw/response/"
 PACKAGE_KEYS = ("fw_title", "fw_version", "fw_checksum", "fw_checksum_algorithm")
 FW_TITLE = "Smart Door"
 MQTT_CHUNK_BYTES = 4096
+MAX_OTA_ATTEMPTS = 3
+TRANSIENT_DOWNLOAD_ERRORS = {"OTA_DOWNLOAD_FAILED", "OTA_DOWNLOAD_TIMEOUT", "OTA_MQTT_DISCONNECTED"}
 
 
 @dataclass(frozen=True)
@@ -145,6 +147,8 @@ class CloudFirmware:
 
     def run(self):
         last_reported = last_attempt = None
+        attempt_count = 0
+        retry_at = 0
         while not self.cloud.stopped.wait(.3):
             generation = self.cloud.generation
             if not self.live(generation):
@@ -161,20 +165,38 @@ class CloudFirmware:
                 if self.cloud._telemetry(current):
                     last_reported = generation, version
             if not package:
-                last_attempt = None
                 continue
-            if device.get("ota_active") or (generation, package) == last_attempt:
+            # Reconnect clears the offer until CoreIOT sends it again. Keep the
+            # retry budget for the same image and running firmware version.
+            attempt = version, package.version, package.sha256
+            if last_attempt != attempt:
+                last_attempt = attempt
+                attempt_count, retry_at = 0, 0
+            if device.get("ota_active") or monotonic() < retry_at or attempt_count >= MAX_OTA_ATTEMPTS:
                 continue
+            version_pattern = r"([0-9]+)\.([0-9]+)\.([0-9]+)-ota"
+            running = re.fullmatch(version_pattern, version)
+            target = re.fullmatch(version_pattern, package.version)
+            if running and target:
+                running_numbers = tuple(map(int, running.groups()))
+                target_numbers = tuple(map(int, target.groups()))
+                if target_numbers < running_numbers:
+                    attempt_count = MAX_OTA_ATTEMPTS
+                    self.cloud.log.warning(
+                        "Bỏ qua gói OTA %s vì mạch đang chạy %s.",
+                        package.version, version,
+                    )
+                    continue
             if version == package.version:
                 if self.report(package, "UPDATED"):
-                    last_attempt = generation, package
+                    attempt_count = MAX_OTA_ATTEMPTS
                 continue
-            last_attempt = generation, package
+            attempt_count += 1
             try:
                 self.report(package, "DOWNLOADING")
                 image = self.download(package, generation, min(MAX_IMAGE_BYTES, limit))
                 if not self.live(generation):
-                    continue
+                    raise FirmwareError("OTA_MQTT_DISCONNECTED")
                 with self.condition:
                     if self.offer != package:
                         continue
@@ -182,11 +204,20 @@ class CloudFirmware:
                 self.report(package, "VERIFIED")
                 self.report(package, "UPDATING")
                 door.apply_firmware(image, expected_version=package.version)
+                attempt_count = MAX_OTA_ATTEMPTS
                 if self.live(generation):
                     current = {"current_fw_title": FW_TITLE, "current_fw_version": package.version}
                     if self.cloud._telemetry(current):
                         last_reported = generation, package.version
-                    self.report(package, "UPDATED", installed=True)
+                    if self.report(package, "UPDATED", installed=True):
+                        last_attempt = package.version, package.version, package.sha256
             except (DoorBusy, DoorUnavailable, FirmwareError) as error:
+                reason = str(error)
+                self.cloud.log.warning("Cập nhật firmware %s thất bại (lần %d/%d, %s).",
+                                       package.version, attempt_count, MAX_OTA_ATTEMPTS, reason)
                 if self.live(generation):
-                    self.report(package, "FAILED", error=str(error))
+                    self.report(package, "FAILED", error=reason)
+                if isinstance(error, (DoorBusy, DoorUnavailable)) or reason in TRANSIENT_DOWNLOAD_ERRORS:
+                    retry_at = monotonic() + 5 * attempt_count
+                else:
+                    attempt_count = MAX_OTA_ATTEMPTS

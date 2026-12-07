@@ -7,7 +7,7 @@ void init_sieu_am() {
     pinMode(echo_pin, INPUT);
     digitalWrite(trigger_pin, LOW);
     portENTER_CRITICAL(&khoa_sieu_am);
-    ket_qua_sieu_am = {-1, false, 0};
+    ket_qua_sieu_am = {-1, false, 0, vi_tri_cua::chua_biet};
     portEXIT_CRITICAL(&khoa_sieu_am);
 }
 
@@ -20,6 +20,7 @@ void task_sieu_am(void *tham_so) {
     bool da_do = false;
     unsigned long bat_dau_dong = 0;
     unsigned long lan_do_cuoi = 0;
+    vi_tri_cua vi_tri_gan_nhat = vi_tri_cua::chua_biet;
 
     for (;;) {
         digitalWrite(trigger_pin, LOW);
@@ -49,10 +50,14 @@ void task_sieu_am(void *tham_so) {
             dang_xac_nhan = false;
         }
 
-        du_lieu_sieu_am mau;
-        mau.khoang_cach = hop_le ? cm : -1;
-        mau.da_dong = dang_xac_nhan && bay_gio - bat_dau_dong >= XAC_NHAN_DONG_MS;
-        mau.thoi_diem = bay_gio;
+        const bool da_dong = dang_xac_nhan && bay_gio - bat_dau_dong >= XAC_NHAN_DONG_MS;
+        // Chi doi vi tri hien thi khi co phep do xac dinh duoc cua mo hoac dong.
+        if (da_dong) {
+            vi_tri_gan_nhat = vi_tri_cua::dong;
+        } else if (hop_le && cm >= NGUONG_DONG_CM) {
+            vi_tri_gan_nhat = vi_tri_cua::mo;
+        }
+        const du_lieu_sieu_am mau = {hop_le ? cm : -1, da_dong, bay_gio, vi_tri_gan_nhat};
 
         // Chi khoa trong luc copy, khong giu khoa khi cho Echo.
         portENTER_CRITICAL(&khoa_sieu_am);

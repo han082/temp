@@ -12,11 +12,11 @@
 | [Test mạch thật](guides/yolouno-board-test.md) | Nạp firmware, đặt PIN và thử ba chu trình cửa qua web |
 | [Đấu nối](guides/wiring.md) | SG90, HC-SR04, GPIO và hiệu chỉnh |
 | [Kiểm thử](guides/test-plan.md) | Kịch bản kiểm thử hệ thống |
-| [Spec chính](requirements/SMART_DOOR_CODEX_SPEC.md) | Nguồn yêu cầu duy nhất; không phải trạng thái hoàn thành |
 | [Rubric](requirements/rubric-evidence.md) | Tiêu chí và minh chứng |
-| [Xác minh T15](requirements/t15-verification.md) | Các điều kiện còn cần kiểm chứng |
+| [Ghi chú T15](requirements/t15-verification.md) | Khảo sát ngoài tổ hợp nộp hiện tại |
 | [Đề gốc PDF](references/ThongBao_BaiTapLon_IoT.pdf) | Tài liệu giảng viên, giữ nguyên nội dung |
 | [Gateway backlog](planning/gateway-backlog.md) | Các kịch bản còn cần kiểm tra |
 | [CoreIOT](planning/coreiot/README.md) | MQTT, dashboard, cảnh báo và thông báo |
+| [Báo cáo và video](report/README.md) | Quy cách hồ sơ nộp riêng |
 
 `evidence/` dành cho minh chứng thực nghiệm; `report/` dành cho báo cáo. Hướng dẫn vận hành hiện tại nằm ở README gốc và README firmware.

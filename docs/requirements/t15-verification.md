@@ -1,6 +1,6 @@
 # Xác minh T15
 
-Trạng thái: **BLOCKED: T15 verification** — đã có mô tả rubric, chưa có tài liệu cơ chế triển khai.
+Ghi chú khảo sát về T15. Tổ hợp nộp hiện tại chọn T14 theo [bảng rubric](rubric-evidence.md).
 
 ## Nguồn đã kiểm tra
 
@@ -25,4 +25,4 @@ T08 yêu cầu Gateway PC/Raspberry Pi tổng hợp dữ liệu, gửi CoreIOT, 
 
 ## Điều kiện mở triển khai
 
-Ghi nguồn tài liệu/link, yêu cầu đã được xác nhận, mapping, payload và quy trình demo. Sau đó mới triển khai adapter, kiểm thử telemetry và điều khiển hai chiều theo cơ chế xác nhận, kể cả mất mạng và trùng sự kiện. Hiện chưa cấu hình cloud và chưa đánh dấu T15 hoàn thành.
+Nếu mở rộng sang T15, ghi nguồn tài liệu, mapping, payload và quy trình demo. Kiểm thử telemetry và điều khiển hai chiều theo cơ chế được xác nhận, kể cả mất mạng và trùng sự kiện. Cấu hình cloud hiện tại của dự án được mô tả trong [hướng dẫn CoreIOT](../planning/coreiot/README.md).

@@ -10,6 +10,7 @@
 | SG90 signal | D2 | GPIO5 |
 | Siêu âm Trigger | D3 | GPIO6 |
 | Siêu âm Echo | D4 | GPIO7 |
+| Còi thụ động, chân tín hiệu | D5 | GPIO8 |
 
 Cảm biến siêu âm thay reed switch trong thiết kế hiện tại. Các nhãn D2/D3/D4 không phải GPIO2/GPIO3/GPIO4. Mapping nằm trong `firmware/yolouno-door/src/global.h`; ngưỡng/thời gian chung ở `src/global.cpp`, góc servo ở `src/servo.cpp`. Chu trình chỉ gửi lệnh khóa sau khi xác nhận cửa khép đủ 1 giây. Lưu ý thư viện servo có thể phát xung mặc định lúc attach trước khi chu trình bắt đầu.
 

@@ -8,6 +8,7 @@ from secrets import compare_digest, token_bytes, token_urlsafe
 from threading import Lock
 from time import monotonic
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
@@ -105,6 +106,21 @@ class BrowserAuth:
             self.sessions.clear()
             self.attempts = 0
             self.retry_at = 0
+
+    def sync_pin(self, door, pin):
+        result = door.execute(str(uuid4()), "SET_PIN", pin=pin)
+        if result["code"] == "PIN_SAVED" and result["command_result"] == "EXECUTED":
+            try:
+                self.change_pin(pin)
+            except (sqlite3.Error, ValueError, OSError):
+                result["gateway_pin_updated"] = False
+            else:
+                result["gateway_pin_updated"] = True
+        try:
+            self.store.record("PIN_SYNC_" + result["command_result"], result)
+        except sqlite3.Error:
+            pass
+        return result
 
     def logout(self, token):
         with self.lock:

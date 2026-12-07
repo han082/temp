@@ -1,8 +1,8 @@
 #include "servo.h"
 
 // Chinh hai goc nay theo cach gan chot tren mo hinh.
-const int GOC_MO = 160;
-const int GOC_KHOA = 0;
+const int GOC_MO = 0;
+const int GOC_KHOA = 180;
 
 static Servo servo;
 static bool da_khoi_tao = false;

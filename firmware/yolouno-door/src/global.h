@@ -6,6 +6,7 @@
 #define servo_pin 5
 #define trigger_pin 6
 #define echo_pin 7
+#define BUZZER_PIN 8
 
 typedef enum { servo_close = 0, servo_open = 1, servo_unknown = 2 } servo_state;
 
@@ -20,15 +21,19 @@ extern const unsigned long XAC_NHAN_DONG_MS;
 extern const unsigned long DU_LIEU_CU_MS;
 extern const unsigned long ECHO_TIMEOUT_US;
 
+enum class vi_tri_cua { chua_biet, mo, dong };
+
 struct du_lieu_sieu_am {
   float khoang_cach;
   bool da_dong;
   unsigned long thoi_diem;
+  vi_tri_cua vi_tri_gan_nhat;
 };
 extern du_lieu_sieu_am ket_qua_sieu_am;
 extern portMUX_TYPE khoa_sieu_am;
-// Doc mot ban sao nhat quan; mau cu/loi tra khoang cach -1 va da_dong=false.
+// Mau cu/loi tra khoang cach -1 va da_dong=false, giu vi tri gan nhat.
 du_lieu_sieu_am lay_du_lieu_sieu_am();
+const char *ten_vi_tri_cua(vi_tri_cua vi_tri);
 extern const unsigned long CHO_MO_CUA_MS;
 extern const unsigned long CUA_MO_TOI_DA_MS;
 
@@ -104,6 +109,7 @@ struct tinh_trang_luu_tru {
   bool day;
   unsigned cho_dong_bo;
   unsigned suc_chua;
+  uint64_t so_bi_ghi_de;
 };
 String ma_thiet_bi();
 // Nap tu NVS trong setup, khong thay doi khi cac task da chay.

@@ -1,6 +1,7 @@
+import logging
 import secrets
 import sqlite3
-from uuid import UUID, uuid4
+from uuid import UUID
 from datetime import datetime, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -13,6 +14,7 @@ from ..door.serial_client import CommandConflict, DoorBusy, DoorUnavailable
 
 router = APIRouter()
 security = HTTPBearer(auto_error=False)
+logger = logging.getLogger(__name__)
 
 def authenticate(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(security)) -> None:
     state = request.app.state
@@ -34,8 +36,11 @@ def health():
 @router.get("/api/status", dependencies=[Depends(authenticate)])
 def status(request: Request):
     state = request.app.state
-    return {"device": state.door.status(), "face": state.face.status(), "coreiot": state.cloud.status(),
-            "stats":state.store.stats()}
+    device = state.door.status()
+    device_id = device.get("device_id")
+    history_missing = state.store.history_missing(device_id) if device_id else None
+    return {"device": {**device, "history_missing": history_missing}, "face": state.face.status(),
+            "coreiot": state.cloud.status(), "stats":state.store.stats()}
 
 def event_date_range(since: datetime | None, until: datetime | None):
     if any(d is not None and d.utcoffset() is None for d in (since, until)):
@@ -89,7 +94,10 @@ def command(body: DoorCommand, request: Request):
         raise HTTPException(503, "YoloUNO is offline or the command has expired") from exc
     except sqlite3.Error as exc:
         raise HTTPException(503, "Command could not be saved safely") from exc
-    store.record("COMMAND_RESULT", result)
+    try:
+        store.record("COMMAND_RESULT", result)
+    except sqlite3.Error:
+        logger.warning("Could not add the door command result to the audit history")
     return result
 
 
@@ -132,23 +140,11 @@ def update_pin(body: PinUpdate, request: Request):
         raise HTTPException(409, "Gateway đang cập nhật PIN.")
     try:
         try:
-            result = state.door.execute(str(uuid4()), "SET_PIN", pin=body.pin)
+            return auth.sync_pin(state.door, body.pin)
         except (DoorBusy, DoorUnavailable) as error:
             raise HTTPException(503, "YoloUNO chưa sẵn sàng. PIN chưa được gửi.") from error
         except sqlite3.Error as error:
             raise HTTPException(503, "Gateway không lưu được yêu cầu đổi PIN.") from error
-        if result["code"] == "PIN_SAVED" and result["command_result"] == "EXECUTED":
-            try:
-                auth.change_pin(body.pin)
-            except (sqlite3.Error, ValueError, OSError):
-                result["gateway_pin_updated"] = False
-            else:
-                result["gateway_pin_updated"] = True
-        try:
-            state.store.record("PIN_SYNC_" + result["command_result"], result)
-        except sqlite3.Error:
-            pass
-        return result
     finally:
         auth.pin_sync_lock.release()
 

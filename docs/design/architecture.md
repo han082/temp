@@ -11,7 +11,7 @@
 
 - Task siêu âm đo mỗi 100 ms. Cửa được xác nhận khép khi khoảng cách dưới 7 cm liên tục trong 1 giây.
 - Bộ điều khiển giữ chốt mở khi cửa còn mở. Sau 60 giây mở cửa, firmware bật cờ cảnh báo và vẫn đợi cảm biến xác nhận khép mới khóa.
-- Web trên Wi-Fi AP cho phép điều khiển tại chỗ. Nhật ký NVS giữ các lượt mở và khóa chưa xác nhận đồng bộ. [Các task firmware](firmware-rtos.md)
+- Web trên Wi-Fi AP cho phép điều khiển tại chỗ. Nhật ký NVS giữ 32 sự kiện mở và khóa gần nhất, đồng thời báo dải bị ghi đè trước khi xác nhận đồng bộ. [Các task firmware](firmware-rtos.md)
 
 ## Gateway laptop
 

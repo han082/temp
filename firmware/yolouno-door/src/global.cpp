@@ -16,7 +16,7 @@ const unsigned long XAC_NHAN_DONG_MS = 1000;
 const unsigned long DU_LIEU_CU_MS = 250;
 const unsigned long ECHO_TIMEOUT_US = 25000;
 
-du_lieu_sieu_am ket_qua_sieu_am = {-1, false, 0};
+du_lieu_sieu_am ket_qua_sieu_am = {-1, false, 0, vi_tri_cua::chua_biet};
 portMUX_TYPE khoa_sieu_am = portMUX_INITIALIZER_UNLOCKED;
 
 du_lieu_sieu_am lay_du_lieu_sieu_am() {
@@ -29,6 +29,18 @@ du_lieu_sieu_am lay_du_lieu_sieu_am() {
   }
   return du_lieu;
 }
+
+const char *ten_vi_tri_cua(vi_tri_cua vi_tri) {
+  switch (vi_tri) {
+  case vi_tri_cua::mo:
+    return "OPEN";
+  case vi_tri_cua::dong:
+    return "CLOSED";
+  default:
+    return "UNKNOWN";
+  }
+}
+
 const unsigned long CHO_MO_CUA_MS = 60000;
 const unsigned long CUA_MO_TOI_DA_MS = 60000;
 

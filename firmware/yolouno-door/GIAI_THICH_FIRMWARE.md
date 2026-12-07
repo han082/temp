@@ -469,7 +469,7 @@ Kiểm tra nội dung/cache/bận/seq → hộp thư → controller kiểm tra v
 | EXECUTED_LOG_UNCERTAIN | Đã mở nhưng ghi kết quả log lỗi |
 | DOOR_NOT_CLOSED | Chưa khép ổn định |
 | SENSOR_ERROR/DEVICE_ERROR/STARTING | Sensor lỗi/thiết bị lỗi/chưa sẵn sàng |
-| STORAGE_ERROR/HISTORY_FULL | Chặn mở vì lưu trữ |
+| STORAGE_ERROR | Chặn mở khi phần lưu trữ thực sự lỗi hoặc chưa sẵn sàng |
 | CONFLICT/EXPIRED | Có cờ local/chờ controller từ 2 giây |
 | PENDING/BUSY | Cùng lệnh đang xử lý/bận lệnh khác |
 | SESSION_REQUIRED/STALE_SEQ | Sai phiên/seq cũ |
@@ -494,22 +494,22 @@ Preferences/NVS namespace sd-history tách sd-ap-pin. Không dùng LittleFS, kh�
 
 ### 12.2 Cấu trúc lưu
 
-32 slot e00..e31 chứa blob magic/version/su_kien_cua; key acked giữ seq ACK; journal giữ mã nhật ký. RAM giữ cache slot và mutex.
+32 slot e00..e31 chứa blob magic/version/su_kien_cua; key acked giữ con trỏ đã xác nhận sự kiện hoặc dải ghi đè; journal giữ mã nhật ký. RAM giữ cache slot và mutex.
 
 | Biến | Ý nghĩa |
 |---|---|
 | moi_nhat | Seq cuối đã ghi |
-| da_ack | Seq xác nhận liên tiếp |
+| da_ack | Seq cuối đã được Gateway xác nhận qua sự kiện hoặc dải ghi đè |
 | dang_xu_ly | Seq đang xử lý servo |
 | san_sang | Đã khởi tạo |
 | loi | Chặn mở do lỗi lưu trữ |
 | du_lieu_hop_le | Startup đã kiểm tra dữ liệu/metadata cho đồng bộ |
 
-Pending=moi_nhat-da_ack. Slot=(seq-1)%32. Đã đến 40, ACK35 thì pending5 dù còn nhiều bản đã ACK trên flash. Chỉ tái sử dụng slot đã ACK, không ghi đè bản chờ.
+Slot=(seq-1)%32. `pending` chỉ đếm phần chưa ACK còn trong vòng lưu trữ. Ví dụ đã ghi đến 40, ACK đến 3 thì còn 32 bản có thể gửi và 5 bản đã ghi đè trước ACK. Board suy ra dải ghi đè từ con trỏ ACK và số thứ tự cũ nhất còn giữ.
 
 ### 12.3 begin khi boot
 
-Đọc acked, quét slot, kiểm tra size/magic/version/vị trí/seq/chuỗi kết thúc. Tìm moi_nhat; đọc hoặc tạo journal cho NVS mới; thiếu metadata khi còn dữ liệu là lỗi. Kiểm tra đoạn chưa ACK không có lỗ hổng.
+Đọc acked, quét slot, kiểm tra size/magic/version/vị trí/seq/chuỗi kết thúc. Tìm moi_nhat; đọc hoặc tạo journal cho NVS mới; thiếu metadata khi còn dữ liệu là lỗi. Kiểm tra phần chưa ACK còn trong vòng không có lỗ hổng.
 
 Quét từ cũ đến mới để nạp thành công vào cache 5 dòng. Nhiều FAILED/UNKNOWN có thể đẩy thành công cũ khỏi vòng 32 slot; khôi phục tối đa 5 thành công **còn lưu**, không phải lịch sử vô hạn.
 
@@ -519,7 +519,7 @@ Startup hỏng thì không gửi/ACK theo ID dựng sai. Module không tự form
 
 ```text
 chuan_bi(info, hanh_dong)
-  kiểm tra ready/error/full/đang xử lý
+  kiểm tra ready/error/đang xử lý
   tạo seq mới và blob UNKNOWN
   putBytes thành công → dang_xu_ly=seq → trả seq
   thất bại → trả 0 → controller chặn mở, vẫn cho khóa khi cửa đã khép
@@ -534,7 +534,7 @@ hoan_tat(seq, success)
 
 Ghi trước để mất điện sát lúc mở vẫn còn dấu vết. Đánh đổi là UNKNOWN nếu chưa chốt kết quả; không dựng kết quả chắc chắn không có thật.
 
-Các lượt khóa từ web YoloUNO, Gateway, USB thử nghiệm và hai nhánh tự khóa cùng đi qua `khoa_cua`. `access_event` mang `action:"OPEN"` hoặc `action:"CLOSE"`. Nhật ký chừa chỗ cho lần khóa sau lượt mở. Bản ghi NVS phiên bản 1 được đọc như lượt mở khi nâng cấp.
+Các lượt khóa từ web YoloUNO, Gateway, USB thử nghiệm và hai nhánh tự khóa cùng đi qua `khoa_cua`. `access_event` mang `action:"OPEN"` hoặc `action:"CLOSE"`. Mỗi lượt ghi vào slot kế tiếp, ghi đè sự kiện cũ nhất khi cần. Bản ghi NVS phiên bản 1 được đọc như lượt mở khi nâng cấp.
 
 Timestamp lấy lúc chuẩn bị, trước ghi flash/servo; xấp xỉ lúc bắt đầu xử lý yêu cầu, không phải thời điểm người qua cửa.
 
@@ -553,13 +553,13 @@ Ghi kết quả lỗi sau driver thành công: RAM có thể hiện lượt vừ
 
 ### 12.6 Getter và ACK
 
-trang_thai copy ready/error/full/pending/capacity dưới mutex. su_kien_cho_gui chỉ trả da_ack+1, không trả bản dang_xu_ly. xac_nhan chỉ nhận seq kế tiếp và lưu acked thành công mới tăng da_ack.
+`trang_thai` đọc ready/error/full/pending/capacity/dropped_pending dưới mutex. Nếu seq kế tiếp đã bị ghi đè, board gửi `event_gap` trước. Gateway ghi nhận dải và trả `event_gap_ack` cùng hai đầu dải. Sau khi lưu ACK khớp, board tiếp tục gửi sự kiện cũ nhất còn giữ. Sự kiện đang xử lý servo chưa được gửi.
 
 Mutex bảo vệ Preferences giữa controller và Serial; không làm ghi flash bất đồng bộ. Task gọi vẫn chờ thao tác ghi.
 
 ONLINE → lấy bản cũ nhất → gửi access_event → Gateway commit → event_ack đúng ID → Serial đối chiếu → LichSu lưu acked → bản kế. Không ACK thì gửi lại khoảng 2 giây, không nhảy qua đầu hàng.
 
-ACK sai/đến muộn sau hoàn tất trả NOT_IN_FLIGHT. Ghi ACK lỗi trả STORAGE_ERROR, giữ bản. Chỉ đầy thì ACK tạo chỗ trống; đã có lỗi ghi thì giữ cờ lỗi đến boot lại, không tự chữa chỉ vì một lần ghi sau thành công.
+ACK sai hoặc đến muộn cho một sự kiện không còn chờ xác nhận trả `NOT_IN_FLIGHT`. Nếu ghi ACK thất bại, con trỏ giữ nguyên. Cờ lỗi ghi tồn tại đến khi khởi động lại.
 
 Đây là giao hàng có thể lặp, phía nhận chống trùng; không phải mỗi gói chỉ truyền đúng một lần. Không đưa lệnh mở vào luồng gửi bù lịch sử.
 
@@ -569,11 +569,9 @@ ID=MAC+journal+seq. Journal lưu NVS giữ ID qua reboot; NVS mới tạo mã kh
 
 Chưa có giờ: 0/null. Uptime là millis của boot tạo sự kiện, có thể lặp ở boot khác. Đồng bộ sau không backfill giờ cũ; giờ Gateway nhận không được giả thành giờ mở.
 
-### 12.8 Vì sao đầy 32 lại chặn mở?
+### 12.8 Điều gì xảy ra khi vòng lưu trữ đầy?
 
-Để không âm thầm ghi đè bản chưa ACK. Đánh đổi là khả năng độc lập Gateway không vô hạn. **Đây là lựa chọn triển khai hiện tại, không phải yêu cầu bắt buộc của ba trường hợp cửa hoặc giới hạn cứng ESP32.**
-
-Nếu muốn luôn cho mở dù Gateway vắng mặt, phải chốt chính sách khác: tăng dung lượng, ghi đè có báo số bản mất hoặc dự phòng khác. Những lựa chọn đó chưa triển khai và không được lén thay chỉ vì đang viết tài liệu.
+Firmware tiếp tục xử lý lệnh hợp lệ và giữ 32 sự kiện gần nhất. Gateway đối chiếu dải bị ghi đè với SQLite khi kết nối lại và hiển thị số bản ghi thực sự thiếu. Lỗi ghi flash vẫn là lỗi lưu trữ riêng.
 
 <a id="p13"></a>
 ## 13. Cài AP qua USB
@@ -590,7 +588,7 @@ Task GatewaySerial xử lý hai lệnh cài AP qua USB. Tắt local echo và ghi
 <a id="p14"></a>
 ## 14. Lần theo một lượt hoạt động
 
-**Điện thoại:** vào AP bằng PIN → GET HTML → JS GET status → bấm mở → POST → kiểm tra/trả REQUESTED → cờ global → controller nhận cạnh → ghi ý định → kiểm tra sensor lại → servo.write → ghi kết quả → snapshot → UI polling thấy chốt mở. Gateway không cần có mặt nếu storage còn hoạt động/còn chỗ.
+**Điện thoại:** vào AP bằng PIN → GET HTML → JS GET status → bấm mở → POST → kiểm tra/trả REQUESTED → cờ global → controller nhận cạnh → ghi ý định → kiểm tra sensor lại → servo.write → ghi kết quả → snapshot → UI polling thấy chốt mở. Lượt mở hoạt động khi Gateway vắng mặt nếu board vẫn ghi được flash.
 
 **Gateway:** biết session/seq → command JSON → Serial kiểm tra → hộp thư → controller kiểm tra/gọi driver → hộp thư kết quả → Serial cache/trả command_result. Nhận JSON không tự tạo thành một lượt mở thành công.
 
@@ -608,7 +606,7 @@ Task GatewaySerial xử lý hai lệnh cài AP qua USB. Tắt local echo và ghi
 5. Web dùng xung 200 ms, có thể bỏ lỡ nếu controller chậm; 202 chưa có giao dịch kết quả riêng.
 6. Các nguồn lệnh chưa cùng mô hình: cờ local và hộp thư Gateway. Thống nhất chúng cần sửa và test, không chỉ đổi tên.
 7. NVS ghi đồng bộ ảnh hưởng nhịp task/toàn chip; cần đo timing/stack trên mạch.
-8. Chặn mở khi đầy/lỗi là đánh đổi chức năng thực, không chỉ tối ưu code.
+8. Hàng đợi đầy chỉ tạo cảnh báo lịch sử. Lỗi ghi flash vẫn chặn lượt mở mới.
 9. Vòng 32 slot không phải lịch sử vô hạn; chưa có migration tự động cho mọi thay đổi struct tương lai.
 10. Magic/size/seq không phải chữ ký chống sửa log. Chưa có flash encryption/secure boot.
 11. Session không xác thực máy USB; đường cấp PIN vẫn có theo thiết kế.

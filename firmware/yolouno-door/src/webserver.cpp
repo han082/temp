@@ -50,6 +50,7 @@ static void gui_trang_thai() {
                           door.chot == servo_open    ? "UNLOCKED"
                           : door.chot == servo_close ? "LOCKED"
                                                      : "UNKNOWN");
+  cJSON_AddStringToObject(d, "door_state", ten_vi_tri_cua(sensor.vi_tri_gan_nhat));
   if (sensor.khoang_cach < 0)
     cJSON_AddNullToObject(d, "distance_cm");
   else
@@ -76,6 +77,7 @@ static void gui_trang_thai() {
   cJSON_AddBoolToObject(sync, "full", storage.day);
   cJSON_AddNumberToObject(sync, "pending", storage.cho_dong_bo);
   cJSON_AddNumberToObject(sync, "capacity", storage.suc_chua);
+  cJSON_AddNumberToObject(sync, "dropped_pending", double(storage.so_bi_ghi_de));
   auto device = cJSON_AddObjectToObject(d, "device");
   cJSON_AddStringToObject(device, "firmware_version", FIRMWARE_VERSION);
   cJSON_AddNumberToObject(device, "ota_max_bytes", Ota::gioi_han());
@@ -157,10 +159,6 @@ static void nhan_lenh_web() {
   auto storage = LichSu::trang_thai();
   if (mo && door.trang_thai == cua_da_khoa && (!storage.san_sang || storage.loi)) {
     server.send(503, "application/json", "{\"error\":\"STORAGE_ERROR\"}");
-    return;
-  }
-  if (mo && door.trang_thai == cua_da_khoa && storage.day) {
-    server.send(409, "application/json", "{\"error\":\"HISTORY_FULL\"}");
     return;
   }
   if (!gui_lenh_tu_web(mo)) {

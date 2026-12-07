@@ -39,7 +39,7 @@ flowchart LR
 - Gateway có hộp thư một lệnh và một kết quả. Lệnh chờ từ 2 giây bị từ chối; GatewaySerial chỉ gửi kết quả sau khi ControlDoor xử lý.
 - ControlDoor ghi ý định vào NVS trước khi mở, kiểm tra cảm biến lại, gọi driver rồi ghi kết quả. Mutex bảo vệ nhật ký giữa ControlDoor và GatewaySerial. Không giữ portMUX khi ghi flash.
 - Bản ghi chưa ACK được giữ qua reboot, gửi theo thứ tự khi heartbeat online. Không ACK thì gửi lại; Gateway phải lưu/commit và chống trùng ID trước khi ACK.
-- Đầy 32 bản chưa ACK hoặc lỗi flash thì chặn mở mới; việc khóa theo cửa khép tiếp tục hoạt động.
+- Vòng nhật ký giữ 32 sự kiện mới nhất. Khi đầy, board tiếp tục mở cửa và báo dải bị ghi đè trước ACK. Lỗi flash vẫn chặn mở mới; việc khóa theo cửa khép tiếp tục hoạt động.
 - Security có mutex riêng cho PIN/khóa Wi-Fi trong NVS. Đổi PIN qua Gateway hoặc USB không thay đổi chu trình cảm biến/servo.
 
 ## Cách tìm code và kiểm chứng

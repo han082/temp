@@ -50,7 +50,6 @@
           <dl>
             <div><dt>YoloUNO</dt><dd id="device-link">Chưa kết nối</dd></div>
             <div><dt>Phiên bản firmware</dt><dd id="firmware-version">—</dd></div>
-            <div><dt>Cảm biến</dt><dd id="sensor-note">Chưa đọc được dữ liệu</dd></div>
             <div><dt>FaceID</dt><dd id="face-card">—</dd></div>
             <div><dt>CoreIOT</dt><dd id="cloud-card">—</dd></div>
           </dl>
@@ -78,6 +77,7 @@
         <button class="secondary" type="button" data-goto="history">Xem lịch sử</button>
       </div>
       <p id="access-stats"></p>
+      <p id="overview-history-warning" class="notice" role="status" hidden></p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Thời gian</th><th>Sự kiện</th><th>Thao tác</th><th>Kết quả</th><th>Mã lệnh / Phương thức</th></tr></thead>
@@ -110,6 +110,7 @@
           </select>
         </label>
       </div>
+      <p id="history-sync-warning" class="notice" role="status" hidden></p>
       <p id="event-count">Chưa có dữ liệu</p>
       <div class="table-wrap">
         <table>

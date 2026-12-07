@@ -1,6 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 let signedIn = true, timer = null, busy = false, refreshing = false, generation = 0, device = null, commandNotice = "";
+let recentHistorySequence = 0, renderedHistorySequence = 0;
 let historyState = {page:1,pages:1,snapshot:null}, historyRequest = 0, historyLoading = false;
 const pages = {
  overview: ["Tổng quan cửa", "Điều khiển cửa và xem tình trạng thiết bị."],
@@ -28,11 +29,14 @@ window.addEventListener("hashchange", () => {
   refresh();
  }
 }); navigate();
+function legacyHistoryFull(storage) {
+ return storage?.full && storage.dropped_pending == null;
+}
 function buttons() {
  const ready=signedIn && !busy && device?.connection_state==="ONLINE" && !device.ota_active && !featureBusy.has("ota");
  const sensorOK=!device?.sensor_error && device?.closed_confirmed;
  const storage=device?.storage;
- $("unlock").disabled=!ready || !sensorOK || device.lock_state!=="LOCKED" || !!(storage && (!storage.ready || storage.error || storage.full));
+ $("unlock").disabled=!ready || !sensorOK || device.lock_state!=="LOCKED" || !!(storage && (!storage.ready || storage.error || legacyHistoryFull(storage)));
  $("lock-button").disabled=!ready || !sensorOK || device.lock_state!=="UNLOCKED";
  $("refresh").disabled=!signedIn || busy;
  $("logout").disabled=!signedIn || busy || featureBusy.has("pin");
@@ -46,9 +50,6 @@ function showDoorNotice(d) {
 
  if (d && d.connection_state !== "ONLINE") {
   text = d.connection_state === "OFFLINE" ? "Mất kết nối với YoloUNO." : "Chưa kết nối với YoloUNO.";
- } else if (d?.sensor_error === true) {
-  text = "Lỗi cảm biến: chưa thể xác nhận cửa đã khép.";
-  warning = true;
  } else if (d?.held_open_alarm === true) {
   text = "Cửa mở quá lâu. Vui lòng đóng cửa để khóa chốt.";
   warning = true;
@@ -57,8 +58,11 @@ function showDoorNotice(d) {
  } else if (d?.controller_state === "LOI_SERVO") {
   text = "Servo báo lỗi. Kiểm tra thiết bị.";
   warning = true;
- } else if (d?.storage && (!d.storage.ready || d.storage.error || d.storage.full)) {
-  text = d.storage.full ? "Không đủ chỗ lưu lượt mở và khóa tiếp theo. Kết nối Gateway để đồng bộ." : "Lỗi lưu lịch sử. Chưa thể nhận lượt mở mới.";
+ } else if (d?.storage && (!d.storage.ready || d.storage.error)) {
+  text = "Lỗi lưu lịch sử. Chưa thể nhận lượt mở mới.";
+  warning = true;
+ } else if (legacyHistoryFull(d?.storage)) {
+  text = "Firmware hiện tại cần đồng bộ lịch sử để mở cửa.";
   warning = true;
  } else if (d?.lock_state === "LOCKED") {
   text = "Cửa đang khóa";
@@ -69,10 +73,29 @@ function showDoorNotice(d) {
  if (notice.textContent !== text) notice.textContent = text;
  notice.classList.toggle("warning", warning);
 }
+function showHistorySync(d) {
+ const storage = d?.storage;
+ const warnings = [];
+ if (d?.event_sync_error) warnings.push("Đồng bộ lịch sử gặp lỗi (" + d.event_sync_error + ").");
+ if (storage?.dropped_pending > 0) {
+  warnings.push(`YoloUNO đã ghi đè ${storage.dropped_pending} bản ghi trước khi nhận xác nhận.`);
+ } else if (storage?.full && storage.ready && !storage.error && !legacyHistoryFull(storage)) {
+  warnings.push("Bộ đệm lịch sử đã đầy. Lượt tiếp theo sẽ thay bản ghi cũ nhất.");
+ }
+ if (d?.history_missing > 0) warnings.push(`Lịch sử Gateway thiếu ${d.history_missing} sự kiện do bộ đệm đã đầy.`);
+ const text = warnings.join(" ");
+ for (const id of ["overview-history-warning", "history-sync-warning"]) {
+  const notice = $(id);
+  if (notice.textContent !== text) notice.textContent = text;
+  notice.hidden = !text;
+ }
+ $("sync-status").textContent = [storage && `${storage.pending}/${storage.capacity} sự kiện chờ đồng bộ`, text].filter(Boolean).join(" · ") || "—";
+}
 function showDevice(d){
  device=d;
  const online=d.connection_state==="ONLINE";
  showDoorNotice(d);
+ showHistorySync(d);
  $("device-id").textContent=d.device_id||"—";
  $("device-link").textContent=online?"Đã kết nối YoloUNO":"Chưa có kết nối YoloUNO hoạt động";
  const firmwareVersion = online ? d.firmware_version || "—" : "—";
@@ -84,10 +107,9 @@ function showDevice(d){
   SERIAL_PORT_AMBIGUOUS:"Có nhiều cổng phù hợp. Chọn COM trong gateway/.env"
  })[d.last_error];
  $("board-link").textContent=[boardStatus,portStatus].filter(Boolean).join(" · ");
- $("sensor-note").textContent=!online || d.sensor_error?"Chưa xác định trạng thái cảm biến":"Trạng thái từ cảm biến YoloUNO";
 }
 const labels = {COMMAND_REQUESTED:"Yêu cầu điều khiển",COMMAND_RESULT:"Kết quả điều khiển",COMMAND_REJECTED:"Lệnh bị từ chối",UNLOCK:"Mở khóa",LOCK:"Khóa",ACCESS_EVENT:"Sự kiện chốt cửa",EXECUTED:"Đã gửi lệnh điều khiển",FAILED:"Bị từ chối / thất bại",UNKNOWN:"Chưa xác định",NOT_SENT:"Chưa gửi"};
-const methodLabels = {AUTO_CLOSED:"Tự khóa khi cửa khép",AUTO_TIMEOUT:"Tự khóa sau 60 giây chờ mở"};
+const methodLabels = {AUTO_OPEN:"Tự mở cửa",AUTO_CLOSED:"Tự khóa khi cửa khép",AUTO_TIMEOUT:"Tự khóa sau 60 giây chờ mở"};
 function renderRows(id, events, emptyText) {
  const body = $(id);
  body.replaceChildren();
@@ -149,19 +171,18 @@ async function api(path, options = {}) {
 async function refresh() {
  if (refreshing || !signedIn) return;
  const requestedGeneration = generation; refreshing = true; buttons();
+ const historySequence = ++recentHistorySequence;
+ const recentHistory = currentPage()==="overview"
+  ? api("/api/events?limit=5").catch(()=>null) : null;
  try {
-  const [status, recent] = await Promise.all([
-   api("/api/status"),
-   currentPage()==="overview" ? api("/api/events?limit=5") : null
-  ]);
+  const status = await api("/api/status");
   if (!signedIn || requestedGeneration !== generation) return;
   showDevice(status.device);
-  await refreshFeatures(status, requestedGeneration);
-  if(requestedGeneration!==generation)return;
   $("lock").textContent = ({LOCKED:"Đang khóa",UNLOCKED:"Đang mở khóa"})[status.device.lock_state] || "Chưa xác định";
-  $("door").textContent = ({OPEN:"Đang mở",CLOSED:"Đang đóng"})[status.device.door_state] || "Chưa xác định";
-  if(recent)renderRows("recent-events", recent, "Chưa có hoạt động.");
+  $("door").textContent = ({OPEN:"Cửa mở",CLOSED:"Cửa đóng"})[status.device.door_state] || "—";
   $("message").textContent = commandNotice;
+  buttons();
+  await refreshFeatures(status, requestedGeneration);
  } catch (error) {
   if (requestedGeneration !== generation) return;
   $("message").textContent = error.message;
@@ -169,8 +190,18 @@ async function refresh() {
   $("firmware-version").textContent="—";
   $("ota-version").textContent="—";
   showDoorNotice(null);
-  $("lock").textContent = "Chưa xác định"; $("door").textContent = "Chưa xác định";
+  showHistorySync(null);
+  $("lock").textContent = "Chưa xác định"; $("door").textContent = "—";
  } finally { refreshing = false; buttons(); }
+ if(recentHistory){
+  recentHistory.then(recent=>{
+   if(recent && signedIn && generation===requestedGeneration && currentPage()==="overview"
+      && historySequence>renderedHistorySequence){
+    renderedHistorySequence = historySequence;
+    renderRows("recent-events", recent, "Chưa có hoạt động.");
+   }
+  });
+ }
 }
 $("logout").onclick=async()=>{
  try{
@@ -409,7 +440,6 @@ async function refreshFeatures(status, id){
  $("face-card").textContent=face.enrolling?"Đang lấy mẫu":face.enabled?"Đang nhận diện":face.reason==="STARTING"?"Đang khởi động":"Chưa sẵn sàng";
  $("cloud-card").textContent=cloud.connected?"Đã kết nối":cloud.transport_configured?"Mất kết nối":"Chưa cấu hình";
  $("cloud-link").textContent=$("cloud-card").textContent+(cloud.error?" · "+cloud.error:"");
- $("sync-status").textContent=d.event_sync_error|| (d.storage?d.storage.pending+" sự kiện chờ ACK":"—");
  $("access-stats").textContent="Mở chốt "+(stats.opened||0)+" · Kết quả chưa rõ "+(stats.unconfirmed||0);
  $("face-model").textContent=face.model||"—";
  $("face-latency").textContent=face.latency_ms==null?"—":face.latency_ms+" ms";

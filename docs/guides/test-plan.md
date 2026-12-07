@@ -16,7 +16,7 @@ Danh sách kịch bản để chạy lại khi sửa firmware, Gateway hoặc Co
 | M4/M5 | Cửa mở ngoài cửa sổ phép, mở quá lâu | Event có timestamp; trigger và notification có bằng chứng |
 | M5 | Người lạ xuất hiện liên tục | Không đếm mỗi frame thành một lượt thử |
 | M5 | Dashboard, xóa người dùng | Truy vấn log thật, trạng thái stale rõ ràng; xóa embedding tương ứng |
-| M6 | T15 | Chỉ nghiệm thu theo cơ chế đã xác minh trong t15-verification.md |
+| T14 | Cập nhật phiên bản mới qua web YoloUNO hoặc thử thêm luồng CoreIOT | Quay phiên bản trước và sau khi mạch khởi động lại. Với CoreIOT, ghi cả `target_fw_version` và `fw_state=UPDATED` của lượt thử mới. |
 
 Ưu tiên mock HTTP/cloud cho lỗi timeout, duplicate và expiry; các test GPIO, nguồn, cảm biến và camera phải được chạy với thiết bị thật. Mỗi bằng chứng lưu cấu hình, phiên bản, bước tái hiện, kết quả mong đợi/thực tế; không chứa token hoặc dữ liệu sinh trắc học không cần thiết.
 
@@ -28,9 +28,9 @@ Danh sách kịch bản để chạy lại khi sửa firmware, Gateway hoặc Co
 | Mở chốt nhưng không kéo cửa | Hết thời gian chờ, CLOSED ổn định thì khóa |
 | Đã mở, quá hạn chưa khép | Cảnh báo; chốt vẫn mở |
 | Khép sau cảnh báo | Khóa sau xác nhận; kết thúc cảnh báo |
-| Mất Echo khi cửa mở/hết hạn | UNKNOWN; không khóa; báo lỗi |
+| Mất Echo sau khi đã xác nhận cửa mở hoặc đóng | Web giữ vị trí gần nhất. Chưa gửi lệnh tự khóa khi thiếu xác nhận khép |
 | Một mẫu khoảng 5 cm hoặc vật cản 2 cm | Không đủ bằng chứng để khóa |
 | Lệnh khóa khi OPEN/UNKNOWN | Từ chối, không phát PWM khóa |
 | Lệnh mở lặp trong chu trình | Không reset timer hoặc mở lại |
-| Reboot khi cửa OPEN/UNKNOWN | Không tự gửi PWM khóa/mở, báo trạng thái chưa xác định |
+| Reboot khi cửa mở hoặc thiếu số đo | Không tự gửi PWM khóa/mở. Web hiện dấu gạch ngang đến khi xác định được vị trí |
 | Mất Gateway/Wi-Fi | Chu trình local vẫn hoạt động |

@@ -11,6 +11,23 @@ static unsigned long luc_mo_chot = 0;
 static unsigned long luc_cua_mo = 0;
 static bool da_khoi_tao = false;
 
+static constexpr uint32_t TAN_SO_COI_HZ = 2000;
+static constexpr uint8_t DO_PHAN_GIAI_COI = 8;
+static constexpr uint32_t MUC_COI_BAT = 1U << (DO_PHAN_GIAI_COI - 1);
+static constexpr unsigned long COI_KEU_MS = 500;
+static constexpr unsigned long COI_NGHI_MS = 1000;
+static bool coi_san_sang = false;
+static bool coi_dang_keu = false;
+
+static void cap_nhat_coi(bool canh_bao, unsigned long thoi_gian_mo) {
+  const bool can_keu = canh_bao &&
+                       (thoi_gian_mo - CUA_MO_TOI_DA_MS) % (COI_KEU_MS + COI_NGHI_MS) < COI_KEU_MS;
+  if (coi_san_sang && can_keu != coi_dang_keu &&
+      ledcWrite(BUZZER_PIN, can_keu ? MUC_COI_BAT : 0)) {
+    coi_dang_keu = can_keu;
+  }
+}
+
 struct ket_qua_khoa {
   bool thanh_cong;
   bool da_luu;
@@ -18,13 +35,16 @@ struct ket_qua_khoa {
 
 static ket_qua_khoa khoa_cua(const thong_tin_mo_cua *thong_tin = nullptr) {
   const uint64_t su_kien = thong_tin ? LichSu::chuan_bi(*thong_tin, hanh_dong_khoa) : 0;
-  // Van cho phep khoa khi kho lich su day/loi. Kiem tra lai sau khi ghi flash.
+  // Van cho phep khoa khi kho lich su loi. Kiem tra lai sau khi ghi flash.
   const bool da_khep = door_close();
+  if (da_khep) {
+    canh_bao_cua_mo_lau = false;
+    cap_nhat_coi(false, 0);
+  }
   const bool da_khoa = da_khep && close_door();
   const bool da_luu = su_kien && LichSu::hoan_tat(su_kien, da_khoa);
   if (da_khoa) {
     trang_thai_cua = cua_da_khoa;
-    canh_bao_cua_mo_lau = false;
     if (thong_tin && !da_luu)
       Serial.println("Da khoa, chua xac nhan luu lich su.");
   } else if (da_khep) {
@@ -40,6 +60,13 @@ bool init_control_door() {
   loi_cam_bien = false;
   luc_mo_chot = 0;
   luc_cua_mo = 0;
+  coi_san_sang = ledcAttach(BUZZER_PIN, TAN_SO_COI_HZ, DO_PHAN_GIAI_COI);
+  coi_dang_keu = false;
+  if (coi_san_sang) {
+    ledcWrite(BUZZER_PIN, 0);
+  } else {
+    Serial.println("Khong khoi tao duoc coi.");
+  }
   da_khoi_tao = true;
   return true;
 }
@@ -97,13 +124,15 @@ static void cap_nhat_cua() {
   bool da_khep = du_lieu.da_dong;
   float khoang_cach = du_lieu.khoang_cach;
   unsigned long bay_gio = millis();
+  const unsigned long thoi_gian_mo = bay_gio - luc_cua_mo;
   loi_cam_bien = khoang_cach < 0;
 
   // Timer van chay khi mat Echo. Khong co phep do thi tuyet doi khong khoa.
-  if (trang_thai_cua == cua_dang_mo && bay_gio - luc_cua_mo >= CUA_MO_TOI_DA_MS) {
+  if (!da_khep && trang_thai_cua == cua_dang_mo && thoi_gian_mo >= CUA_MO_TOI_DA_MS) {
     trang_thai_cua = cua_mo_qua_lau;
     canh_bao_cua_mo_lau = true;
   }
+  cap_nhat_coi(canh_bao_cua_mo_lau && !da_khep, thoi_gian_mo);
   if (loi_cam_bien) {
     return;
   }
@@ -166,8 +195,6 @@ static void xu_ly_gateway(const lenh_gateway &lenh, bool co_lenh_khac) {
   else if (lenh.mo && trang_thai_cua == cua_da_khoa &&
            (!LichSu::trang_thai().san_sang || LichSu::trang_thai().loi))
     ma = "STORAGE_ERROR";
-  else if (lenh.mo && trang_thai_cua == cua_da_khoa && LichSu::trang_thai().day)
-    ma = "HISTORY_FULL";
   else {
     bool da_dung = lenh.mo ? trang_thai_cua != cua_da_khoa : trang_thai_cua == cua_da_khoa;
     bool da_luu = true;
@@ -202,6 +229,7 @@ void control_door(void *tham_so) {
 
   for (;;) {
     if (!bat_dau_vong_cua()) {
+      cap_nhat_coi(false, 0); // Tam tat coi khi vong dieu khien cua dung cho OTA.
       vTaskDelayUntil(&lan_chay, pdMS_TO_TICKS(20));
       continue;
     }

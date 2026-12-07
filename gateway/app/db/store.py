@@ -15,6 +15,20 @@ EVENT_FILTERS = """
 """
 
 
+def _missing_in_range(db, prefix, first, last):
+    saved = 0
+    # Board IDs use unpadded decimal sequences. Within each digit width, the
+    # primary-key range search orders them numerically and skips absent IDs.
+    for width in range(len(str(first)), len(str(last)) + 1):
+        lower = max(first, 10 ** (width - 1))
+        upper = min(last, 10 ** width - 1)
+        saved += db.execute("""
+            SELECT COUNT(*) FROM access_events
+            WHERE id BETWEEN ? AND ? AND length(id) = ? AND event_type = 'ACCESS_EVENT'
+        """, (f"{prefix}{lower}", f"{prefix}{upper}", len(prefix) + width)).fetchone()[0]
+    return last - first + 1 - saved
+
+
 class EventStore:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -28,6 +42,11 @@ class EventStore:
                 CREATE TABLE IF NOT EXISTS access_events (
                     id TEXT PRIMARY KEY, timestamp TEXT NOT NULL,
                     event_type TEXT NOT NULL, payload TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS board_history_gaps (
+                    device_id TEXT NOT NULL, journal_id TEXT NOT NULL,
+                    first_seq TEXT NOT NULL, last_seq TEXT NOT NULL, missing TEXT NOT NULL,
+                    PRIMARY KEY (device_id, journal_id, first_seq)
                 );
                 CREATE TABLE IF NOT EXISTS door_commands (
                     command_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
@@ -169,6 +188,7 @@ class EventStore:
                    "board_event": event}
         serialized = json.dumps(payload, ensure_ascii=False)
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             previous = db.execute("SELECT payload FROM access_events WHERE id=?", (event_id,)).fetchone()
             if previous:
                 previous_event = json.loads(previous[0]).get("board_event")
@@ -180,7 +200,61 @@ class EventStore:
                        (event_id, timestamp or received, "ACCESS_EVENT", serialized))
             db.execute("INSERT INTO outbox (id, event_id, payload, created_at) VALUES (?, ?, ?, ?)",
                        (str(uuid4()), event_id, serialized, received))
+            device, journal, digits = event_id.split("-")
+            sequence = digits.zfill(20)
+            gap = db.execute("""
+                SELECT first_seq, last_seq, missing FROM board_history_gaps
+                WHERE device_id = ? AND journal_id = ? AND first_seq <= ?
+                ORDER BY first_seq DESC LIMIT 1
+            """, (device, journal, sequence)).fetchone()
+            if gap and sequence <= gap[1]:
+                start, _, missing = gap
+                db.execute("""
+                    UPDATE board_history_gaps SET missing = ?
+                    WHERE device_id = ? AND journal_id = ? AND first_seq = ?
+                """, (str(int(missing) - 1), device, journal, start))
         return True
+
+    def record_board_gap(self, device, journal, first, last):
+        """Merge reported loss ranges and count only events absent from SQLite."""
+        prefix = f"{device}-{journal}-"
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            # Padded decimal strings retain uint64 ordering in SQLite.
+            adjacent = db.execute("""
+                SELECT first_seq, last_seq, missing FROM board_history_gaps
+                WHERE device_id = ? AND journal_id = ? AND first_seq <= ? AND last_seq >= ?
+                ORDER BY first_seq
+            """, (device, journal, f"{last + 1:020d}", f"{first - 1:020d}")).fetchall()
+            if len(adjacent) == 1 and int(adjacent[0][0]) <= first and last <= int(adjacent[0][1]):
+                return
+
+            missing = 0
+            next_uncovered = first
+            for stored_first, stored_last, stored_missing in adjacent:
+                lower, upper = int(stored_first), int(stored_last)
+                before_gap = min(last, lower - 1)
+                if next_uncovered <= before_gap:
+                    missing += _missing_in_range(db, prefix, next_uncovered, before_gap)
+                next_uncovered = max(next_uncovered, upper + 1)
+                missing += int(stored_missing)
+            if next_uncovered <= last:
+                missing += _missing_in_range(db, prefix, next_uncovered, last)
+
+            if adjacent:
+                first = min(first, int(adjacent[0][0]))
+                last = max(last, int(adjacent[-1][1]))
+                db.execute("""
+                    DELETE FROM board_history_gaps
+                    WHERE device_id = ? AND journal_id = ? AND first_seq BETWEEN ? AND ?
+                """, (device, journal, f"{first:020d}", f"{last:020d}"))
+            db.execute("INSERT INTO board_history_gaps VALUES (?, ?, ?, ?, ?)",
+                       (device, journal, f"{first:020d}", f"{last:020d}", str(missing)))
+
+    def history_missing(self, device):
+        with self._connect() as db:
+            rows = db.execute("SELECT missing FROM board_history_gaps WHERE device_id = ?", (device,))
+            return sum(int(missing) for (missing,) in rows)
 
 
     def stats(self):

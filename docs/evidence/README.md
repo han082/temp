@@ -1,5 +1,5 @@
 # Bằng chứng nghiệm thu
 
-Lưu ảnh chụp, log đã bỏ secret và link video theo từng mã rubric khi có kết quả thực tế. Đặt tên ví dụ `T07-status-api.png`, `T13-notification.png`.
+Đối chiếu các cảnh quay và kết quả kiểm thử với [bảng rubric](../requirements/rubric-evidence.md). Gắn ảnh chụp, log đã lọc hoặc mốc thời gian trong video vào đúng hàng trong báo cáo. Dùng tên theo mã mục, ví dụ `T07-status-api.png` hoặc `T13-notification.png`.
 
-Chưa có bằng chứng nghiệm thu. Không đưa ảnh khuôn mặt/embedding hoặc token vào thư mục này.
+Minh chứng chia sẻ chỉ cần trạng thái, phiên bản, thời gian và kết quả. Che token, PIN, ảnh khuôn mặt và các dữ liệu cá nhân trước khi đưa vào báo cáo hoặc video.

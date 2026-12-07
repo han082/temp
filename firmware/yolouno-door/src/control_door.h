@@ -3,7 +3,7 @@
 
 #include "global.h"
 
-// Chi reset trang thai chu trinh; khong tao task va khong khoi tao driver.
+// Khoi tao coi va reset trang thai chu trinh; main tao task rieng.
 // Khong goi neu bo dieu khien servo cu van dang chay tren cung GPIO5.
 bool init_control_door();
 

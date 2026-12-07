@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from .firmware import FirmwareError, FirmwareTransfer, MAX_IMAGE_BYTES, send_firmware
-from .protocol import Lines, allowed_door_action, board_event, identity
+from .protocol import Lines, allowed_door_action, board_event, board_event_gap, identity
 
 
 class DoorUnavailable(RuntimeError):
@@ -65,6 +65,7 @@ class SerialDoor:
         self._seq = 0
         self._heartbeat = self._status_at = 0.0
         self._snapshot = {}
+        self._door_position = "UNKNOWN"
         self._firmware_version = None
         self._protocol = self._link = self._ever_online = False
         self._error = self._event_error = None
@@ -90,12 +91,11 @@ class SerialDoor:
             if ready:
                 self._ever_online = True
             data = dict(self._snapshot) if ready else {}
-            distance = data.get("distance_cm")
-            door = "UNKNOWN" if data.get("sensor_error", True) else "CLOSED" if data.get("closed_confirmed") else "OPEN" if isinstance(distance, (float, int)) and distance >= 7 else "UNKNOWN"
             return {**data, "mode": "serial", "device_id": self._device or None,
                     "firmware_version": self._firmware_version if ready else None,
                     "connection_state": "ONLINE" if ready else "OFFLINE" if self._ever_online else "WAITING",
-                    "lock_state": data.get("lock_state", "UNKNOWN"), "door_state": door,
+                    "lock_state": data.get("lock_state", "UNKNOWN"),
+                    "door_state": self._door_position if ready else "UNKNOWN",
                     "controller_state": data.get("door_state"), "physical_state_verified": False,
                     "serial_port": self._active_port or self.port, "last_error": self._error,
                     "event_sync_error": self._event_error,
@@ -228,6 +228,7 @@ class SerialDoor:
                         self._protocol = False
                     self._session, self._device = session, device
                     self._snapshot, self._heartbeat, self._status_at = {}, 0.0, 0.0
+                    self._door_position = "UNKNOWN"
                     self._firmware_version = None
                 if typ in {"hello", "status"}:
                     version = message.get("firmware_version")
@@ -243,6 +244,16 @@ class SerialDoor:
                     self._heartbeat = time.monotonic()
                 if typ == "status":
                     self._snapshot, self._status_at = dict(message), time.monotonic()
+                    position = message.get("door_position")
+                    if position in ("OPEN", "CLOSED"):
+                        self._door_position = position
+                    elif "door_position" not in message and not message["sensor_error"]:
+                        # Earlier firmware reports only the raw measurement and closure flag.
+                        distance = message.get("distance_cm")
+                        if message["closed_confirmed"]:
+                            self._door_position = "CLOSED"
+                        elif isinstance(distance, (float, int)) and distance >= 7:
+                            self._door_position = "OPEN"
                 if self._ready():
                     self._ever_online = True
                 request_hello = changed and typ != "hello" and self._firmware_version is None
@@ -264,6 +275,23 @@ class SerialDoor:
                     self._event_error = "EVENT_NOT_SAVED"
                 return
             self._send(port, {"type": "event_ack", "event_id": event["event_id"]})
+            with self._lock:
+                self._event_error = None
+        elif typ == "event_gap":
+            try:
+                journal, first, last = board_event_gap(message)
+            except ValueError:
+                with self._lock:
+                    self._event_error = "EVENT_GAP_INVALID"
+                return
+            try:
+                self.store.record_board_gap(device, journal, first, last)
+            except sqlite3.Error:
+                with self._lock:
+                    self._event_error = "EVENT_GAP_NOT_SAVED"
+                return
+            self._send(port, {"type": "event_gap_ack", "first_event_id": message["first_event_id"],
+                              "last_event_id": message["last_event_id"]})
             with self._lock:
                 self._event_error = None
         elif typ in {"command_result", "pin_result"} and self._pending:
